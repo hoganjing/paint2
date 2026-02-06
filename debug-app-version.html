@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>调试版本 - Web绘图应用</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#6366f1',
+                        secondary: '#8b5cf6',
+                        accent: '#06b6d4',
+                        dark: '#1e293b',
+                        light: '#f8fafc'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .glass-effect {
+                background: rgba(255, 255, 255, 0.1);
+                backdrop-filter: blur(10px);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+            }
+            
+            .gradient-bg {
+                background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #06b6d4 100%);
+            }
+            
+            .tool-btn {
+                @apply w-10 h-10 rounded-lg flex items-center justify-center text-gray-300 hover:bg-gray-700 transition-colors;
+            }
+            
+            .tool-btn.active {
+                @apply bg-primary text-white;
+            }
+            
+            .color-swatch {
+                @apply w-6 h-6 rounded-full cursor-pointer border-2 border-transparent hover:border-white transition-all;
+            }
+            
+            .color-swatch.active {
+                @apply border-white ring-2 ring-offset-2 ring-offset-gray-900;
+            }
+            
+            .layer-item {
+                @apply flex items-center p-2 rounded-lg hover:bg-gray-700 cursor-pointer transition-colors;
+            }
+            
+            .layer-item.active {
+                @apply bg-gray-700;
+            }
+            
+            .debug-panel {
+                @apply glass-effect rounded-xl p-4 text-xs font-mono;
+            }
+            
+            .status-indicator {
+                @apply w-3 h-3 rounded-full inline-block mr-2;
+            }
+            
+            .status-good {
+                @apply bg-green-500;
+            }
+            
+            .status-warning {
+                @apply bg-yellow-500;
+            }
+            
+            .status-bad {
+                @apply bg-red-500;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto px-4 py-6">
+        <header class="mb-6">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold">Web绘图应用 <span class="text-sm text-gray-400">(调试版本)</span></h1>
+                    <p class="text-gray-400 text-sm">支持数位板压力感应的专业绘图应用</p>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center">
+                        <span id="deviceStatusIndicator" class="status-indicator status-bad"></span>
+                        <span id="deviceStatus">未检测设备</span>
+                    </div>
+                    <div class="flex items-center">
+                        <span id="pressureStatusIndicator" class="status-indicator status-bad"></span>
+                        <span id="pressureStatus">未检测压力</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- 左侧工具栏 -->
+            <aside class="glass-effect rounded-xl p-4 w-full lg:w-64 flex flex-col gap-6">
+                <!-- 绘图工具 -->
+                <div class="space-y-4">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">绘图工具</h3>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button class="tool-btn active" data-tool="brush" title="画笔">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <button class="tool-btn" data-tool="eraser" title="橡皮擦">
+                            <i class="fa fa-eraser"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 颜色选择 -->
+                <div class="space-y-4">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">颜色</h3>
+                    <div class="grid grid-cols-8 gap-2">
+                        <div class="color-swatch active" data-color="#000000" style="background-color: #000000;"></div>
+                        <div class="color-swatch" data-color="#ff0000" style="background-color: #ff0000;"></div>
+                        <div class="color-swatch" data-color="#00ff00" style="background-color: #00ff00;"></div>
+                        <div class="color-swatch" data-color="#0000ff" style="background-color: #0000ff;"></div>
+                        <div class="color-swatch" data-color="#ffff00" style="background-color: #ffff00;"></div>
+                        <div class="color-swatch" data-color="#ff00ff" style="background-color: #ff00ff;"></div>
+                        <div class="color-swatch" data-color="#00ffff" style="background-color: #00ffff;"></div>
+                        <div class="color-swatch" data-color="#ffffff" style="background-color: #ffffff;"></div>
+                    </div>
+                    <input type="color" id="customColor" class="w-full h-8 rounded-lg cursor-pointer border border-gray-300">
+                </div>
+                
+                <!-- 画笔设置 -->
+                <div class="space-y-4">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">画笔设置</h3>
+                    
+                    <div class="space-y-2">
+                        <label class="flex justify-between text-sm">
+                            <span>画笔大小</span>
+                            <span id="brushSizeValue">8px</span>
+                        </label>
+                        <input type="range" id="brushSize" min="1" max="50" value="8" class="w-full">
+                    </div>
+                    
+                    <div class="space-y-2">
+                        <label class="flex justify-between text-sm">
+                            <span>硬度</span>
+                            <span id="hardnessValue">80%</span>
+                        </label>
+                        <input type="range" id="hardness" min="0" max="100" value="80" class="w-full">
+                    </div>
+                    
+                    <div class="space-y-2">
+                        <label class="flex justify-between text-sm">
+                            <span>压感灵敏度</span>
+                            <span id="pressureSensitivityValue">15</span>
+                        </label>
+                        <input type="range" id="pressureSensitivity" min="1" max="30" value="15" class="w-full">
+                    </div>
+                </div>
+                
+                <!-- 图层管理 -->
+                <div class="space-y-4 flex-grow">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">图层</h3>
+                    <div id="layersPanel" class="space-y-2 max-h-64 overflow-y-auto">
+                        <!-- 图层将在这里动态生成 -->
+                    </div>
+                    <div class="flex space-x-2 mt-2">
+                        <button id="addLayerBtn" class="flex-1 p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors">
+                            <i class="fa fa-plus mr-1"></i> 新建
+                        </button>
+                        <button id="deleteLayerBtn" class="flex-1 p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors">
+                            <i class="fa fa-trash mr-1"></i> 删除
+                        </button>
+                    </div>
+                </div>
+            </aside>
+            
+            <!-- 主画布区域 -->
+            <main class="lg:col-span-8 flex flex-col">
+                <div class="glass-effect rounded-xl p-4 flex-grow flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold">画布</h2>
+                        <div class="flex items-center space-x-4">
+                            <div class="flex items-center text-sm">
+                                <span class="text-gray-400 mr-2">坐标:</span>
+                                <span id="coordinatesDisplay">(0, 0)</span>
+                            </div>
+                            <div class="flex items-center text-sm">
+                                <span class="text-gray-400 mr-2">压力:</span>
+                                <span id="pressureDisplay">0.000</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 画布容器 -->
+                    <div class="flex-grow flex items-center justify-center bg-gray-800 rounded-lg p-4 relative">
+                        <canvas 
+                            id="drawingCanvas" 
+                            width="1200" 
+                            height="800" 
+                            class="border border-gray-600 rounded-lg shadow-lg"
+                        ></canvas>
+                        
+                        <!-- 画布状态指示器 -->
+                        <div class="absolute top-4 left-4 glass-effect px-3 py-2 rounded-lg text-sm">
+                            <span id="canvasStatus">就绪</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 调试面板 -->
+                <div class="debug-panel mt-6">
+                    <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">实时调试信息</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <h4 class="text-xs font-semibold mb-1">事件监听状态</h4>
+                            <div id="eventListenersStatus" class="space-y-1">
+                                <div>PointerEvent: <span class="text-green-400">已绑定</span></div>
+                                <div>鼠标事件: <span class="text-yellow-400">备用</span></div>
+                            </div>
+                        </div>
+                        <div>
+                            <h4 class="text-xs font-semibold mb-1">画布状态</h4>
+                            <div id="canvasState" class="space-y-1">
+                                <div>尺寸: <span id="canvasSize">1200x800</span></div>
+                                <div>图层数: <span id="layerCount">1</span></div>
+                                <div>当前工具: <span id="currentTool">brush</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            
+            <!-- 右侧调试面板 -->
+            <aside class="lg:col-span-3 space-y-6">
+                <!-- 事件日志 -->
+                <div class="glass-effect rounded-xl p-4">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">事件日志</h3>
+                    <div id="eventLog" class="bg-gray-800 rounded-lg p-3 h-64 overflow-y-auto text-xs font-mono">
+                        <div class="text-gray-400">事件日志将在这里显示...</div>
+                    </div>
+                </div>
+                
+                <!-- 压力调试 -->
+                <div class="glass-effect rounded-xl p-4">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">压力调试</h3>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="text-xs text-gray-400">原始压力值</label>
+                            <div class="flex items-center space-x-2">
+                                <div class="flex-grow h-2 bg-gray-700 rounded-full overflow-hidden">
+                                    <div id="rawPressureBar" class="h-full bg-green-500" style="width: 0%"></div>
+                                </div>
+                                <span id="rawPressureValue" class="text-xs">0.000</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-400">处理后压力值</label>
+                            <div class="flex items-center space-x-2">
+                                <div class="flex-grow h-2 bg-gray-700 rounded-full overflow-hidden">
+                                    <div id="processedPressureBar" class="h-full bg-blue-500" style="width: 0%"></div>
+                                </div>
+                                <span id="processedPressureValue" class="text-xs">0.000</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-400">线条宽度</label>
+                            <div class="flex items-center space-x-2">
+                                <div class="flex-grow h-2 bg-gray-700 rounded-full overflow-hidden">
+                                    <div id="lineWidthBar" class="h-full bg-purple-500" style="width: 0%"></div>
+                                </div>
+                                <span id="lineWidthValue" class="text-xs">2px</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 快速修复工具 -->
+                <div class="glass-effect rounded-xl p-4">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">快速修复</h3>
+                    <div class="space-y-2">
+                        <button id="reinitCanvasBtn" class="w-full p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors">
+                            <i class="fa fa-refresh mr-1"></i> 重新初始化画布
+                        </button>
+                        <button id="resetPressureBtn" class="w-full p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors">
+                            <i class="fa fa-undo mr-1"></i> 重置压力设置
+                        </button>
+                        <button id="clearCanvasBtn" class="w-full p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors">
+                            <i class="fa fa-trash mr-1"></i> 清空画布
+                        </button>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+    
+    <script>
+        // 简化的应用状态管理
+        const appState = {
+            currentTool: 'brush',
+            currentColor: '#000000',
+            brushSize: 8,
+            hardness: 80,
+            pressureSensitivity: 15,
+            currentPressure: 0,
+            pressureSupported: false,
+            currentDeviceType: null,
+            
+            set(key, value) {
+                this[key] = value;
+                this.updateUI();
+            },
+            
+            updateUI() {
+                // 更新压力条
+                const rawPressurePercent = Math.max(0, Math.min(100, this.currentPressure * 100));
+                document.getElementById('rawPressureBar').style.width = `${rawPressurePercent}%`;
+                document.getElementById('rawPressureValue').textContent = this.currentPressure.toFixed(3);
+                
+                // 更新处理后压力条
+                const processedPressure = this.processPressure(this.currentPressure);
+                const processedPressurePercent = Math.max(0, Math.min(100, processedPressure * 100));
+                document.getElementById('processedPressureBar').style.width = `${processedPressurePercent}%`;
+                document.getElementById('processedPressureValue').textContent = processedPressure.toFixed(3);
+                
+                // 更新线条宽度
+                const lineWidth = this.brushSize + (processedPressure * this.pressureSensitivity);
+                const lineWidthPercent = Math.max(0, Math.min(100, (lineWidth / 50) * 100));
+                document.getElementById('lineWidthBar').style.width = `${lineWidthPercent}%`;
+                document.getElementById('lineWidthValue').textContent = `${lineWidth.toFixed(1)}px`;
+                
+                // 更新状态指示器
+                this.updateStatusIndicators();
+            },
+            
+            processPressure(rawPressure) {
+                if (rawPressure > 0) {
+                    return Math.max(rawPressure, 0.05); // 最小压力阈值
+                }
+                return 0;
+            },
+            
+            updateStatusIndicators() {
+                const deviceIndicator = document.getElementById('deviceStatusIndicator');
+                const deviceStatus = document.getElementById('deviceStatus');
+                const pressureIndicator = document.getElementById('pressureStatusIndicator');
+                const pressureStatus = document.getElementById('pressureStatus');
+                
+                // 设备状态
+                if (this.currentDeviceType === 'pen') {
+                    deviceIndicator.className = 'status-indicator status-good';
+                    deviceStatus.textContent = '手写笔已连接';
+                } else if (this.currentDeviceType === 'mouse') {
+                    deviceIndicator.className = 'status-indicator status-warning';
+                    deviceStatus.textContent = '鼠标模式';
+                } else {
+                    deviceIndicator.className = 'status-indicator status-bad';
+                    deviceStatus.textContent = '未检测设备';
+                }
+                
+                // 压力状态
+                if (this.pressureSupported && this.currentPressure > 0) {
+                    pressureIndicator.className = 'status-indicator status-good';
+                    pressureStatus.textContent = '压力感应正常';
+                } else if (this.pressureSupported) {
+                    pressureIndicator.className = 'status-indicator status-warning';
+                    pressureStatus.textContent = '压力感应就绪';
+                } else {
+                    pressureIndicator.className = 'status-indicator status-bad';
+                    pressureStatus.textContent = '未检测压力';
+                }
+            }
+        };
+        
+        // 简化的画布引擎
+        class SimpleCanvasEngine {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d');
+                this.isDrawing = false;
+                this.lastPoint = null;
+                this.lastPressure = 0;
+                this.eventLog = [];
+                
+                this.init();
+            }
+            
+            init() {
+                this.setupCanvas();
+                this.bindEvents();
+                this.log('画布引擎初始化完成');
+            }
+            
+            setupCanvas() {
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+                this.ctx.strokeStyle = appState.currentColor;
+                this.ctx.lineWidth = appState.brushSize;
+                
+                // 确保画布样式正确
+                this.canvas.style.touchAction = 'none';
+                this.canvas.style.cursor = 'crosshair';
+                this.canvas.style.userSelect = 'none';
+            }
+            
+            bindEvents() {
+                // 主要使用PointerEvent
+                if (window.PointerEvent) {
+                    // 使用捕获阶段来确保事件被正确处理
+                    this.canvas.addEventListener('pointerdown', (e) => this.handlePointerDown(e), true);
+                    this.canvas.addEventListener('pointermove', (e) => this.handlePointerMove(e), true);
+                    this.canvas.addEventListener('pointerup', (e) => this.handlePointerUp(e), true);
+                    this.canvas.addEventListener('pointerleave', (e) => this.handlePointerUp(e), true);
+                    this.canvas.addEventListener('pointercancel', (e) => this.handlePointerUp(e), true);
+                    
+                    this.log('已绑定PointerEvent事件（捕获阶段）');
+                } else {
+                    // 备用鼠标事件
+                    this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e), true);
+                    this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e), true);
+                    this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e), true);
+                    this.canvas.addEventListener('mouseleave', (e) => this.handleMouseUp(e), true);
+                    
+                    this.log('已绑定鼠标事件（捕获阶段）');
+                }
+                
+                // 防止右键菜单干扰
+                this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+            }
+            
+            getCanvasCoordinates(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left) * (this.canvas.width / rect.width);
+                const y = (e.clientY - rect.top) * (this.canvas.height / rect.height);
+                return { x, y };
+            }
+            
+            handlePointerDown(e) {
+                e.preventDefault();
+                e.stopPropagation(); // 阻止事件冒泡
+                
+                const deviceType = e.pointerType;
+                const coords = this.getCanvasCoordinates(e);
+                const pressure = e.pressure !== undefined ? e.pressure : 1;
+                
+                this.log(`指针按下 - 设备: ${deviceType}, 压力: ${pressure.toFixed(3)}, 坐标: (${Math.round(coords.x)}, ${Math.round(coords.y)})`);
+                
+                // 更新应用状态
+                appState.set('pressureSupported', e.pressure !== undefined);
+                appState.set('currentPressure', pressure);
+                appState.set('currentDeviceType', deviceType);
+                
+                // 开始绘制
+                this.startDrawing(coords.x, coords.y, pressure);
+                
+                // 更新坐标显示
+                document.getElementById('coordinatesDisplay').textContent = `(${Math.round(coords.x)}, ${Math.round(coords.y)})`;
+                document.getElementById('pressureDisplay').textContent = pressure.toFixed(3);
+                document.getElementById('canvasStatus').textContent = '正在绘制...';
+            }
+            
+            handlePointerMove(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const coords = this.getCanvasCoordinates(e);
+                const pressure = e.pressure !== undefined ? e.pressure : 0;
+                
+                // 持续更新压力值，即使不在绘制状态
+                appState.set('currentPressure', pressure);
+                
+                // 更新坐标显示
+                document.getElementById('coordinatesDisplay').textContent = `(${Math.round(coords.x)}, ${Math.round(coords.y)})`;
+                document.getElementById('pressureDisplay').textContent = pressure.toFixed(3);
+                
+                // 只有在按下状态才绘制
+                if (e.buttons === 1 || pressure > 0) {
+                    if (!this.isDrawing) {
+                        this.startDrawing(coords.x, coords.y, pressure);
+                    } else {
+                        this.draw(coords.x, coords.y, pressure);
+                    }
+                }
+            }
+            
+            handlePointerUp(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                this.log(`指针抬起 - 设备: ${e.pointerType}`);
+                
+                this.stopDrawing();
+                appState.set('currentPressure', 0);
+                document.getElementById('canvasStatus').textContent = '就绪';
+            }
+            
+            handleMouseDown(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const coords = this.getCanvasCoordinates(e);
+                
+                this.log(`鼠标按下 - 按钮: ${e.button}, 坐标: (${Math.round(coords.x)}, ${Math.round(coords.y)})`);
+                
+                // 更新应用状态
+                appState.set('pressureSupported', false);
+                appState.set('currentPressure', 1);
+                appState.set('currentDeviceType', 'mouse');
+                
+                // 开始绘制
+                this.startDrawing(coords.x, coords.y, 1);
+                
+                // 更新显示
+                document.getElementById('coordinatesDisplay').textContent = `(${Math.round(coords.x)}, ${Math.round(coords.y)})`;
+                document.getElementById('pressureDisplay').textContent = '1.000';
+                document.getElementById('canvasStatus').textContent = '正在绘制...';
+            }
+            
+            handleMouseMove(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const coords = this.getCanvasCoordinates(e);
+                
+                // 更新坐标显示
+                document.getElementById('coordinatesDisplay').textContent = `(${Math.round(coords.x)}, ${Math.round(coords.y)})`;
+                
+                // 只有在按下状态才绘制
+                if (e.buttons === 1) {
+                    if (!this.isDrawing) {
+                        this.startDrawing(coords.x, coords.y, 1);
+                    } else {
+                        this.draw(coords.x, coords.y, 1);
+                    }
+                }
+            }
+            
+            handleMouseUp(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                this.log(`鼠标抬起 - 按钮: ${e.button}`);
+                
+                this.stopDrawing();
+                appState.set('currentPressure', 0);
+                document.getElementById('canvasStatus').textContent = '就绪';
+            }
+            
+            startDrawing(x, y, pressure) {
+                this.isDrawing = true;
+                this.lastPoint = { x, y };
+                this.lastPressure = pressure;
+                
+                // 设置初始线条样式
+                const lineWidth = appState.brushSize + (pressure * appState.pressureSensitivity);
+                this.ctx.strokeStyle = appState.currentColor;
+                this.ctx.lineWidth = lineWidth;
+                
+                this.ctx.beginPath();
+                this.ctx.moveTo(x, y);
+                
+                this.log(`开始绘制 - 线条宽度: ${lineWidth.toFixed(1)}px`);
+            }
+            
+            draw(x, y, pressure) {
+                if (!this.isDrawing || !this.lastPoint) return;
+                
+                // 根据压力调整线条宽度
+                const lineWidth = appState.brushSize + (pressure * appState.pressureSensitivity);
+                this.ctx.lineWidth = lineWidth;
+                
+                // 绘制线条
+                this.ctx.lineTo(x, y);
+                this.ctx.stroke();
+                
+                // 开始新的路径以确保线条宽度变化正确
+                this.ctx.beginPath();
+                this.ctx.moveTo(x, y);
+                
+                this.lastPoint = { x, y };
+                this.lastPressure = pressure;
+            }
+            
+            stopDrawing() {
+                this.isDrawing = false;
+                this.lastPoint = null;
+            }
+            
+            clearCanvas() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.log('画布已清空');
+            }
+            
+            log(message) {
+                const timestamp = new Date().toLocaleTimeString();
+                const logEntry = `[${timestamp}] ${message}`;
+                
+                this.eventLog.unshift(logEntry);
+                if (this.eventLog.length > 50) {
+                    this.eventLog.pop();
+                }
+                
+                this.updateEventLog();
+            }
+            
+            updateEventLog() {
+                const logContainer = document.getElementById('eventLog');
+                logContainer.innerHTML = this.eventLog.map(entry => 
+                    `<div class="mb-1">${entry}</div>`
+                ).join('');
+            }
+            
+            reinitialize() {
+                this.log('重新初始化画布引擎...');
+                this.stopDrawing();
+                this.setupCanvas();
+                this.log('画布引擎重新初始化完成');
+            }
+        }
+        
+        // 简化的图层面板
+        class SimpleLayersPanel {
+            constructor(containerId) {
+                this.container = document.getElementById(containerId);
+                this.layers = [{ name: '背景层', visible: true }];
+                this.currentLayerIndex = 0;
+                
+                this.init();
+            }
+            
+            init() {
+                this.renderLayers();
+                this.bindEvents();
+            }
+            
+            renderLayers() {
+                this.container.innerHTML = this.layers.map((layer, index) => 
+                    `<div class="layer-item ${index === this.currentLayerIndex ? 'active' : ''}" data-index="${index}">
+                        <div class="w-4 h-4 mr-2 flex items-center justify-center">
+                            ${layer.visible ? '<i class="fa fa-eye text-xs"></i>' : '<i class="fa fa-eye-slash text-xs text-gray-400"></i>'}
+                        </div>
+                        <div class="flex-grow truncate">${layer.name}</div>
+                        <div class="text-gray-400 text-xs">#${index + 1}</div>
+                    </div>`
+                ).join('');
+            }
+            
+            bindEvents() {
+                // 添加图层按钮
+                document.getElementById('addLayerBtn').addEventListener('click', () => {
+                    this.addLayer();
+                });
+                
+                // 删除图层按钮
+                document.getElementById('deleteLayerBtn').addEventListener('click', () => {
+                    this.deleteLayer();
+                });
+                
+                // 图层点击事件委托
+                this.container.addEventListener('click', (e) => {
+                    const layerItem = e.target.closest('.layer-item');
+                    if (layerItem) {
+                        const index = parseInt(layerItem.dataset.index);
+                        this.selectLayer(index);
+                    }
+                });
+            }
+            
+            addLayer() {
+                const layerName = `图层 ${this.layers.length + 1}`;
+                this.layers.push({ name: layerName, visible: true });
+                this.currentLayerIndex = this.layers.length - 1;
+                this.renderLayers();
+                document.getElementById('layerCount').textContent = this.layers.length;
+            }
+            
+            deleteLayer() {
+                if (this.layers.length > 1) {
+                    this.layers.splice(this.currentLayerIndex, 1);
+                    this.currentLayerIndex = Math.min(this.currentLayerIndex, this.layers.length - 1);
+                    this.renderLayers();
+                    document.getElementById('layerCount').textContent = this.layers.length;
+                }
+            }
+            
+            selectLayer(index) {
+                this.currentLayerIndex = index;
+                this.renderLayers();
+            }
+        }
+        
+        // 应用初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            // 初始化画布引擎
+            const canvasEngine = new SimpleCanvasEngine('drawingCanvas');
+            
+            // 初始化图层面板
+            const layersPanel = new SimpleLayersPanel('layersPanel');
+            
+            // 设置UI事件
+            setupUIEvents(canvasEngine);
+            
+            // 设置快速修复按钮
+            setupQuickFixButtons(canvasEngine);
+            
+            // 初始化显示
+            document.getElementById('layerCount').textContent = layersPanel.layers.length;
+            document.getElementById('currentTool').textContent = appState.currentTool;
+            
+            console.log('调试版本应用初始化完成');
+        });
+        
+        function setupUIEvents(canvasEngine) {
+            // 工具选择
+            document.querySelectorAll('[data-tool]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const tool = e.target.closest('[data-tool]').dataset.tool;
+                    
+                    // 更新按钮状态
+                    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+                    e.target.closest('.tool-btn').classList.add('active');
+                    
+                    // 更新应用状态
+                    appState.set('currentTool', tool);
+                    document.getElementById('currentTool').textContent = tool;
+                    
+                    // 更新画布状态
+                    if (tool === 'brush') {
+                        canvasEngine.ctx.globalCompositeOperation = 'source-over';
+                        canvasEngine.ctx.strokeStyle = appState.currentColor;
+                    } else if (tool === 'eraser') {
+                        canvasEngine.ctx.globalCompositeOperation = 'destination-out';
+                    }
+                });
+            });
+            
+            // 颜色选择
+            document.querySelectorAll('[data-color]').forEach(swatch => {
+                swatch.addEventListener('click', (e) => {
+                    const color = e.target.dataset.color;
+                    
+                    // 更新按钮状态
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+                    e.target.classList.add('active');
+                    
+                    // 更新应用状态
+                    appState.set('currentColor', color);
+                    
+                    // 更新画布状态
+                    if (appState.currentTool === 'brush') {
+                        canvasEngine.ctx.strokeStyle = color;
+                    }
+                });
+            });
+            
+            // 自定义颜色
+            document.getElementById('customColor').addEventListener('input', (e) => {
+                const color = e.target.value;
+                appState.set('currentColor', color);
+                
+                if (appState.currentTool === 'brush') {
+                    canvasEngine.ctx.strokeStyle = color;
+                }
+            });
+            
+            // 画笔大小滑块
+            document.getElementById('brushSize').addEventListener('input', (e) => {
+                const size = parseInt(e.target.value);
+                document.getElementById('brushSizeValue').textContent = `${size}px`;
+                appState.set('brushSize', size);
+            });
+            
+            // 硬度滑块
+            document.getElementById('hardness').addEventListener('input', (e) => {
+                const hardness = parseInt(e.target.value);
+                document.getElementById('hardnessValue').textContent = `${hardness}%`;
+                appState.set('hardness', hardness);
+            });
+            
+            // 压感灵敏度滑块
+            document.getElementById('pressureSensitivity').addEventListener('input', (e) => {
+                const sensitivity = parseInt(e.target.value);
+                document.getElementById('pressureSensitivityValue').textContent = sensitivity;
+                appState.set('pressureSensitivity', sensitivity);
+            });
+        }
+        
+        function setupQuickFixButtons(canvasEngine) {
+            // 重新初始化画布按钮
+            document.getElementById('reinitCanvasBtn').addEventListener('click', () => {
+                canvasEngine.reinitialize();
+            });
+            
+            // 重置压力设置按钮
+            document.getElementById('resetPressureBtn').addEventListener('click', () => {
+                appState.set('pressureSensitivity', 15);
+                appState.set('currentPressure', 0);
+                document.getElementById('pressureSensitivity').value = 15;
+                document.getElementById('pressureSensitivityValue').textContent = '15';
+                canvasEngine.log('压力设置已重置');
+            });
+            
+            // 清空画布按钮
+            document.getElementById('clearCanvasBtn').addEventListener('click', () => {
+                canvasEngine.clearCanvas();
+            });
+        }
+    </script>
+</body>
+</html>

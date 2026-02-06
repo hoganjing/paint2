@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>绘图调试页面</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto p-4">
+        <h1 class="text-3xl font-bold text-center mb-8">绘图调试页面</h1>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- 画布区域 -->
+            <div>
+                <div class="bg-white rounded-lg shadow-lg p-4">
+                    <h2 class="text-xl font-semibold mb-4">画布测试</h2>
+                    <canvas id="drawingCanvas" class="border border-gray-300 rounded-lg w-full h-96 bg-white"></canvas>
+                    <div class="mt-4 space-y-2">
+                        <button id="clearBtn" class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600">清空画布</button>
+                        <button id="testDrawBtn" class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600">测试绘制</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 调试信息 -->
+            <div>
+                <div class="bg-white rounded-lg shadow-lg p-4">
+                    <h2 class="text-xl font-semibold mb-4">调试信息</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <h3 class="font-medium text-gray-700">画布信息</h3>
+                            <div id="canvasInfo" class="text-sm font-mono"></div>
+                        </div>
+                        <div>
+                            <h3 class="font-medium text-gray-700">事件信息</h3>
+                            <div id="eventInfo" class="text-sm font-mono h-32 overflow-y-auto"></div>
+                        </div>
+                        <div>
+                            <h3 class="font-medium text-gray-700">图层信息</h3>
+                            <div id="layerInfo" class="text-sm font-mono"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 控制按钮 -->
+                <div class="bg-white rounded-lg shadow-lg p-4 mt-4">
+                    <h2 class="text-xl font-semibold mb-4">控制</h2>
+                    <div class="space-y-2">
+                        <button id="testLayerBtn" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">测试图层</button>
+                        <button id="checkContextBtn" class="px-4 py-2 bg-purple-500 text-white rounded hover:bg-purple-600">检查上下文</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 应用脚本 -->
+    <script type="module">
+        import { appState } from './src/js/core/AppState.js';
+        import { CanvasEngine } from './src/js/core/CanvasEngine.js';
+        import { ToolManager } from './src/js/core/ToolManager.js';
+        import { LayerManager } from './src/js/core/LayerManager.js';
+        
+        // 初始化调试应用
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                console.log('🎨 开始初始化调试应用...');
+                
+                const canvas = document.getElementById('drawingCanvas');
+                if (!canvas) {
+                    throw new Error('找不到画布元素');
+                }
+                
+                // 显示画布信息
+                const updateCanvasInfo = () => {
+                    const canvasInfo = document.getElementById('canvasInfo');
+                    canvasInfo.innerHTML = `
+                        画布尺寸: ${canvas.width} x ${canvas.height}<br>
+                        CSS尺寸: ${canvas.offsetWidth} x ${canvas.offsetHeight}<br>
+                        设备像素比: ${window.devicePixelRatio}<br>
+                        支持PointerEvent: ${!!window.PointerEvent}
+                    `;
+                };
+                
+                // 记录事件信息
+                const logEvent = (message) => {
+                    const eventInfo = document.getElementById('eventInfo');
+                    const timestamp = new Date().toLocaleTimeString();
+                    eventInfo.innerHTML = `[${timestamp}] ${message}<br>` + eventInfo.innerHTML;
+                    // 限制显示的行数
+                    const lines = eventInfo.innerHTML.split('<br>');
+                    if (lines.length > 10) {
+                        eventInfo.innerHTML = lines.slice(0, 10).join('<br>');
+                    }
+                };
+                
+                // 显示图层信息
+                const updateLayerInfo = (layerManager) => {
+                    const layerInfo = document.getElementById('layerInfo');
+                    if (!layerManager) {
+                        layerInfo.innerHTML = '图层管理器未初始化';
+                        return;
+                    }
+                    
+                    const layers = layerManager.layers || [];
+                    layerInfo.innerHTML = `
+                        图层数量: ${layers.length}<br>
+                        当前图层索引: ${layerManager.currentLayerIndex}<br>
+                        当前图层: ${layers[layerManager.currentLayerIndex]?.name || '无'}
+                    `;
+                    
+                    // 显示每个图层的信息
+                    layers.forEach((layer, index) => {
+                        layerInfo.innerHTML += `<br>图层${index}: ${layer.name} (${layer.canvas.width}x${layer.canvas.height})`;
+                    });
+                };
+                
+                // 先创建CanvasEngine
+                const canvasEngine = new CanvasEngine(canvas, null);
+                logEvent('CanvasEngine已创建');
+                
+                // 然后创建ToolManager
+                const toolManager = new ToolManager(canvasEngine);
+                logEvent('ToolManager已创建');
+                
+                // 更新CanvasEngine的toolManager引用
+                canvasEngine.toolManager = toolManager;
+                logEvent('已关联CanvasEngine和ToolManager');
+                
+                // 获取图层管理器
+                const layerManager = canvasEngine.getLayerManager();
+                logEvent('获取LayerManager');
+                
+                // 更新信息显示
+                updateCanvasInfo();
+                updateLayerInfo(layerManager);
+                
+                // 绑定状态变化监听
+                appState.on('isDrawing', (drawing) => {
+                    logEvent(`绘图状态: ${drawing ? '开始' : '停止'}`);
+                });
+                
+                appState.on('currentPressure', (pressure) => {
+                    if (pressure > 0) {
+                        logEvent(`压力值: ${pressure.toFixed(2)}`);
+                    }
+                });
+                
+                // 绑定按钮事件
+                document.getElementById('clearBtn').addEventListener('click', () => {
+                    logEvent('清空画布');
+                    canvasEngine.clearCanvas();
+                });
+                
+                document.getElementById('testDrawBtn').addEventListener('click', () => {
+                    logEvent('执行测试绘制');
+                    // 直接在当前图层上绘制一个测试图形
+                    const ctx = layerManager.getCurrentContext();
+                    if (ctx) {
+                        ctx.fillStyle = '#ff0000';
+                        ctx.fillRect(50, 50, 100, 100);
+                        ctx.strokeStyle = '#0000ff';
+                        ctx.lineWidth = 5;
+                        ctx.strokeRect(75, 75, 50, 50);
+                        layerManager.render();
+                        logEvent('测试图形绘制完成');
+                    } else {
+                        logEvent('❌ 无法获取绘图上下文');
+                    }
+                });
+                
+                document.getElementById('testLayerBtn').addEventListener('click', () => {
+                    logEvent('测试图层功能');
+                    const newLayerIndex = layerManager.addLayer('测试图层');
+                    logEvent(`添加新图层，索引: ${newLayerIndex}`);
+                    updateLayerInfo(layerManager);
+                });
+                
+                document.getElementById('checkContextBtn').addEventListener('click', () => {
+                    logEvent('检查绘图上下文');
+                    const ctx = layerManager.getCurrentContext();
+                    if (ctx) {
+                        logEvent('✓ 绘图上下文可用');
+                        logEvent(`上下文类型: ${ctx.constructor.name}`);
+                    } else {
+                        logEvent('❌ 绘图上下文不可用');
+                    }
+                });
+                
+                // 添加额外的调试事件监听
+                canvas.addEventListener('mousedown', (e) => {
+                    logEvent(`鼠标按下: (${e.clientX}, ${e.clientY})`);
+                });
+                
+                canvas.addEventListener('mousemove', (e) => {
+                    if (appState.get('isDrawing')) {
+                        logEvent(`鼠标移动(绘制中): (${e.clientX}, ${e.clientY})`);
+                    }
+                });
+                
+                canvas.addEventListener('mouseup', (e) => {
+                    logEvent(`鼠标释放: (${e.clientX}, ${e.clientY})`);
+                });
+                
+                console.log('🎨 调试应用初始化完成！');
+                logEvent('应用初始化完成');
+                
+            } catch (error) {
+                console.error('❌ 应用初始化失败:', error);
+                const eventInfo = document.getElementById('eventInfo');
+                eventInfo.innerHTML = `初始化错误: ${error.message}`;
+            }
+        });
+    </script>
+</body>
+</html>

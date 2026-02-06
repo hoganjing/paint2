@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手写笔诊断工具 - Web绘图应用</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#6366f1',
+                        secondary: '#8b5cf6',
+                        accent: '#06b6d4',
+                        dark: '#1e293b',
+                        light: '#f8fafc'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .glass-effect {
+                background: rgba(255, 255, 255, 0.1);
+                backdrop-filter: blur(10px);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+            }
+            
+            .gradient-bg {
+                background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #06b6d4 100%);
+            }
+            
+            .canvas-container {
+                position: relative;
+                border: 2px solid #e2e8f0;
+                border-radius: 8px;
+                overflow: hidden;
+            }
+            
+            .canvas-container.active {
+                border-color: #6366f1;
+                box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+            }
+            
+            .data-display {
+                font-family: 'Courier New', monospace;
+                font-size: 12px;
+                line-height: 1.4;
+            }
+            
+            .status-indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                display: inline-block;
+                margin-right: 6px;
+            }
+            
+            .status-good {
+                background-color: #10b981;
+            }
+            
+            .status-warning {
+                background-color: #f59e0b;
+            }
+            
+            .status-bad {
+                background-color: #ef4444;
+            }
+            
+            .pressure-bar {
+                height: 4px;
+                background: #e2e8f0;
+                border-radius: 2px;
+                overflow: hidden;
+            }
+            
+            .pressure-fill {
+                height: 100%;
+                background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444);
+                transition: width 0.1s ease;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold mb-2">手写笔诊断工具</h1>
+            <p class="text-gray-400">帮助您测试和诊断手写笔设备的兼容性和功能</p>
+        </header>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 左侧：诊断画布 -->
+            <div class="lg:col-span-2">
+                <div class="glass-effect rounded-xl p-6">
+                    <h2 class="text-xl font-semibold mb-4">
+                        <i class="fa fa-paint-brush mr-2"></i>
+                        诊断画布
+                    </h2>
+                    
+                    <div class="canvas-container" id="canvasContainer">
+                        <canvas 
+                            id="diagnosticCanvas" 
+                            width="800" 
+                            height="600" 
+                            class="w-full h-auto bg-gray-800 cursor-crosshair"
+                        ></canvas>
+                        <div class="absolute top-4 left-4 glass-effect px-3 py-2 rounded-lg text-sm">
+                            <span id="canvasStatus">请在此处使用手写笔进行测试</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 flex justify-center space-x-4">
+                        <button id="clearBtn" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors">
+                            <i class="fa fa-trash mr-2"></i>清空画布
+                        </button>
+                        <button id="testBtn" class="px-4 py-2 bg-primary hover:bg-indigo-600 rounded-lg transition-colors">
+                            <i class="fa fa-play mr-2"></i>开始测试
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧：诊断信息 -->
+            <div class="lg:col-span-1">
+                <div class="glass-effect rounded-xl p-6">
+                    <h2 class="text-xl font-semibold mb-4">
+                        <i class="fa fa-info-circle mr-2"></i>
+                        诊断信息
+                    </h2>
+                    
+                    <!-- 设备信息 -->
+                    <div class="mb-6">
+                        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">设备信息</h3>
+                        <div class="space-y-2 data-display">
+                            <div>
+                                <span class="text-gray-400">支持PointerEvent:</span>
+                                <span id="pointerEventSupport" class="ml-2">检测中...</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-400">当前设备:</span>
+                                <span id="currentDevice" class="ml-2">-</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-400">支持压力感应:</span>
+                                <span id="pressureSupport" class="ml-2">-</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 实时数据 -->
+                    <div class="mb-6">
+                        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">实时数据</h3>
+                        <div class="space-y-3 data-display">
+                            <div>
+                                <span class="text-gray-400">坐标:</span>
+                                <span id="coordinates" class="ml-2">(0, 0)</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-400">原始压力:</span>
+                                <span id="rawPressure" class="ml-2">0.000</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-400">处理后压力:</span>
+                                <span id="processedPressure" class="ml-2">0.000</span>
+                            </div>
+                            <div class="mt-2">
+                                <span class="text-gray-400">压力值:</span>
+                                <div class="pressure-bar mt-1">
+                                    <div id="pressureBar" class="pressure-fill" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 诊断状态 -->
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">诊断状态</h3>
+                        <div class="space-y-2">
+                            <div class="flex items-center">
+                                <span id="penStatusIndicator" class="status-indicator status-bad"></span>
+                                <span id="penStatus">未检测到手写笔</span>
+                            </div>
+                            <div class="flex items-center">
+                                <span id="pressureStatusIndicator" class="status-indicator status-bad"></span>
+                                <span id="pressureStatus">未检测到压力感应</span>
+                            </div>
+                            <div class="flex items-center">
+                                <span id="drawingStatusIndicator" class="status-indicator status-bad"></span>
+                                <span id="drawingStatus">无法绘制</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 快速修复工具 -->
+                <div class="glass-effect rounded-xl p-6 mt-6">
+                    <h2 class="text-xl font-semibold mb-4">
+                        <i class="fa fa-wrench mr-2"></i>
+                        快速修复
+                    </h2>
+                    
+                    <div class="space-y-3">
+                        <button id="fixPointerEventBtn" class="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors text-left">
+                            <i class="fa fa-refresh mr-2"></i>
+                            重新初始化PointerEvent
+                        </button>
+                        
+                        <button id="testPressureBtn" class="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors text-left">
+                            <i class="fa fa-tachometer mr-2"></i>
+                            测试压力感应
+                        </button>
+                        
+                        <button id="resetSettingsBtn" class="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors text-left">
+                            <i class="fa fa-undo mr-2"></i>
+                            重置所有设置
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 调试日志 -->
+        <div class="mt-8 glass-effect rounded-xl p-6">
+            <h2 class="text-xl font-semibold mb-4">
+                <i class="fa fa-code mr-2"></i>
+                调试日志
+            </h2>
+            <div id="debugLog" class="bg-gray-800 rounded-lg p-4 h-64 overflow-y-auto data-display text-xs">
+                <div class="text-gray-400">调试日志将在这里显示...</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        class PenDiagnosticTool {
+            constructor() {
+                this.canvas = document.getElementById('diagnosticCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.isDrawing = false;
+                this.lastPoint = null;
+                this.currentDevice = null;
+                this.pressureSupported = false;
+                this.logEntries = [];
+                
+                this.init();
+            }
+            
+            init() {
+                this.setupCanvas();
+                this.bindEvents();
+                this.checkSupport();
+                this.log('诊断工具初始化完成');
+            }
+            
+            setupCanvas() {
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+                this.ctx.strokeStyle = '#6366f1';
+                this.ctx.lineWidth = 2;
+            }
+            
+            bindEvents() {
+                // 清空按钮
+                document.getElementById('clearBtn').addEventListener('click', () => {
+                    this.clearCanvas();
+                    this.log('画布已清空');
+                });
+                
+                // 测试按钮
+                document.getElementById('testBtn').addEventListener('click', () => {
+                    this.runDiagnosticTest();
+                });
+                
+                // 修复按钮
+                document.getElementById('fixPointerEventBtn').addEventListener('click', () => {
+                    this.reinitializePointerEvents();
+                });
+                
+                document.getElementById('testPressureBtn').addEventListener('click', () => {
+                    this.testPressureSensitivity();
+                });
+                
+                document.getElementById('resetSettingsBtn').addEventListener('click', () => {
+                    this.resetSettings();
+                });
+                
+                // 画布事件
+                if (window.PointerEvent) {
+                    this.canvas.addEventListener('pointerdown', (e) => this.handlePointerDown(e));
+                    this.canvas.addEventListener('pointermove', (e) => this.handlePointerMove(e));
+                    this.canvas.addEventListener('pointerup', (e) => this.handlePointerUp(e));
+                    this.canvas.addEventListener('pointerleave', (e) => this.handlePointerUp(e));
+                    this.canvas.addEventListener('pointercancel', (e) => this.handlePointerUp(e));
+                    this.canvas.addEventListener('pointerenter', (e) => this.handlePointerEnter(e));
+                } else {
+                    this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
+                    this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
+                    this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
+                    this.canvas.addEventListener('mouseleave', (e) => this.handleMouseUp(e));
+                }
+            }
+            
+            checkSupport() {
+                // 检查PointerEvent支持
+                const pointerSupport = window.PointerEvent !== undefined;
+                document.getElementById('pointerEventSupport').textContent = 
+                    pointerSupport ? '✅ 支持' : '❌ 不支持';
+                
+                if (!pointerSupport) {
+                    this.log('警告: 浏览器不支持PointerEvent，手写笔功能可能受限');
+                }
+            }
+            
+            getCanvasCoordinates(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left) * (this.canvas.width / rect.width);
+                const y = (e.clientY - rect.top) * (this.canvas.height / rect.height);
+                return { x, y };
+            }
+            
+            handlePointerDown(e) {
+                e.preventDefault();
+                this.log(`指针按下 - 类型: ${e.pointerType}, 压力: ${e.pressure}, ID: ${e.pointerId}`);
+                
+                this.currentDevice = e.pointerType;
+                this.pressureSupported = e.pressure !== undefined && e.pressure > 0;
+                
+                this.updateDeviceInfo();
+                
+                const coords = this.getCanvasCoordinates(e);
+                this.startDrawing(coords.x, coords.y, e.pressure);
+                this.updateRealTimeData(coords.x, coords.y, e.pressure, e.pressure);
+            }
+            
+            handlePointerMove(e) {
+                e.preventDefault();
+                
+                const coords = this.getCanvasCoordinates(e);
+                const pressure = e.pressure !== undefined ? e.pressure : 0;
+                
+                this.updateRealTimeData(coords.x, coords.y, pressure, pressure);
+                
+                if (this.isDrawing) {
+                    this.draw(coords.x, coords.y, pressure);
+                }
+            }
+            
+            handlePointerUp(e) {
+                e.preventDefault();
+                this.log(`指针抬起 - 类型: ${e.pointerType}`);
+                
+                this.stopDrawing();
+                this.updateRealTimeData(0, 0, 0, 0);
+            }
+            
+            handlePointerEnter(e) {
+                this.log(`指针进入 - 类型: ${e.pointerType}`);
+                this.currentDevice = e.pointerType;
+                this.updateDeviceInfo();
+            }
+            
+            handleMouseDown(e) {
+                e.preventDefault();
+                this.log(`鼠标按下 - 按钮: ${e.button}`);
+                
+                this.currentDevice = 'mouse';
+                this.pressureSupported = false;
+                this.updateDeviceInfo();
+                
+                const coords = this.getCanvasCoordinates(e);
+                this.startDrawing(coords.x, coords.y, 1);
+                this.updateRealTimeData(coords.x, coords.y, 1, 1);
+            }
+            
+            handleMouseMove(e) {
+                e.preventDefault();
+                
+                const coords = this.getCanvasCoordinates(e);
+                
+                this.updateRealTimeData(coords.x, coords.y, 1, 1);
+                
+                if (this.isDrawing) {
+                    this.draw(coords.x, coords.y, 1);
+                }
+            }
+            
+            handleMouseUp(e) {
+                e.preventDefault();
+                this.log(`鼠标抬起 - 按钮: ${e.button}`);
+                
+                this.stopDrawing();
+                this.updateRealTimeData(0, 0, 0, 0);
+            }
+            
+            startDrawing(x, y, pressure) {
+                this.isDrawing = true;
+                this.lastPoint = { x, y };
+                
+                this.ctx.beginPath();
+                this.ctx.moveTo(x, y);
+                
+                document.getElementById('canvasContainer').classList.add('active');
+                document.getElementById('canvasStatus').textContent = '正在绘制...';
+            }
+            
+            draw(x, y, pressure) {
+                if (!this.isDrawing || !this.lastPoint) return;
+                
+                // 根据压力调整线条宽度
+                const lineWidth = 2 + (pressure * 10);
+                this.ctx.lineWidth = lineWidth;
+                
+                this.ctx.lineTo(x, y);
+                this.ctx.stroke();
+                
+                this.lastPoint = { x, y };
+            }
+            
+            stopDrawing() {
+                this.isDrawing = false;
+                this.lastPoint = null;
+                
+                document.getElementById('canvasContainer').classList.remove('active');
+                document.getElementById('canvasStatus').textContent = '绘制已停止';
+            }
+            
+            clearCanvas() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.stopDrawing();
+            }
+            
+            updateDeviceInfo() {
+                document.getElementById('currentDevice').textContent = this.currentDevice || '-';
+                document.getElementById('pressureSupport').textContent = 
+                    this.pressureSupported ? '✅ 支持' : '❌ 不支持';
+                
+                // 更新状态指示器
+                this.updateStatusIndicators();
+            }
+            
+            updateRealTimeData(x, y, rawPressure, processedPressure) {
+                document.getElementById('coordinates').textContent = `(${Math.round(x)}, ${Math.round(y)})`;
+                document.getElementById('rawPressure').textContent = rawPressure.toFixed(3);
+                document.getElementById('processedPressure').textContent = processedPressure.toFixed(3);
+                
+                // 更新压力条
+                const pressurePercent = Math.max(0, Math.min(100, processedPressure * 100));
+                document.getElementById('pressureBar').style.width = `${pressurePercent}%`;
+            }
+            
+            updateStatusIndicators() {
+                // 手写笔状态
+                const penStatus = document.getElementById('penStatus');
+                const penIndicator = document.getElementById('penStatusIndicator');
+                
+                if (this.currentDevice === 'pen') {
+                    penStatus.textContent = '已检测到手写笔';
+                    penIndicator.className = 'status-indicator status-good';
+                } else {
+                    penStatus.textContent = '未检测到手写笔';
+                    penIndicator.className = 'status-indicator status-warning';
+                }
+                
+                // 压力感应状态
+                const pressureStatus = document.getElementById('pressureStatus');
+                const pressureIndicator = document.getElementById('pressureStatusIndicator');
+                
+                if (this.pressureSupported) {
+                    pressureStatus.textContent = '已检测到压力感应';
+                    pressureIndicator.className = 'status-indicator status-good';
+                } else {
+                    pressureStatus.textContent = '未检测到压力感应';
+                    pressureIndicator.className = 'status-indicator status-warning';
+                }
+                
+                // 绘制状态
+                const drawingStatus = document.getElementById('drawingStatus');
+                const drawingIndicator = document.getElementById('drawingStatusIndicator');
+                
+                if (this.isDrawing) {
+                    drawingStatus.textContent = '正在绘制';
+                    drawingIndicator.className = 'status-indicator status-good';
+                } else {
+                    drawingStatus.textContent = '未在绘制';
+                    drawingIndicator.className = 'status-indicator status-warning';
+                }
+            }
+            
+            log(message) {
+                const timestamp = new Date().toLocaleTimeString();
+                const logEntry = `[${timestamp}] ${message}`;
+                
+                this.logEntries.push(logEntry);
+                if (this.logEntries.length > 100) {
+                    this.logEntries.shift();
+                }
+                
+                this.updateDebugLog();
+            }
+            
+            updateDebugLog() {
+                const logContainer = document.getElementById('debugLog');
+                logContainer.innerHTML = this.logEntries.map(entry => 
+                    `<div>${entry}</div>`
+                ).join('');
+                
+                // 滚动到底部
+                logContainer.scrollTop = logContainer.scrollHeight;
+            }
+            
+            runDiagnosticTest() {
+                this.log('开始运行诊断测试...');
+                this.clearCanvas();
+                
+                // 绘制测试图案
+                this.ctx.strokeStyle = '#10b981';
+                this.ctx.lineWidth = 2;
+                
+                // 绘制网格
+                this.ctx.setLineDash([5, 5]);
+                for (let x = 0; x <= this.canvas.width; x += 50) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x, 0);
+                    this.ctx.lineTo(x, this.canvas.height);
+                    this.ctx.stroke();
+                }
+                
+                for (let y = 0; y <= this.canvas.height; y += 50) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, y);
+                    this.ctx.lineTo(this.canvas.width, y);
+                    this.ctx.stroke();
+                }
+                this.ctx.setLineDash([]);
+                
+                // 绘制测试提示
+                this.ctx.fillStyle = '#6366f1';
+                this.ctx.font = '16px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText('请使用手写笔在此区域绘制测试线条', this.canvas.width / 2, 30);
+                
+                this.log('诊断测试图案已绘制，请使用手写笔进行测试');
+            }
+            
+            reinitializePointerEvents() {
+                this.log('重新初始化PointerEvent...');
+                
+                // 移除所有事件监听器
+                this.canvas.replaceWith(this.canvas.cloneNode(true));
+                this.canvas = document.getElementById('diagnosticCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.setupCanvas();
+                this.bindEvents();
+                
+                this.log('PointerEvent重新初始化完成');
+            }
+            
+            testPressureSensitivity() {
+                this.log('开始测试压力感应灵敏度...');
+                
+                this.clearCanvas();
+                
+                // 绘制压力测试指南
+                this.ctx.fillStyle = '#6366f1';
+                this.ctx.font = '14px Arial';
+                this.ctx.textAlign = 'center';
+                
+                for (let i = 0; i <= 10; i++) {
+                    const pressure = i / 10;
+                    const y = 50 + (i * 40);
+                    
+                    this.ctx.fillText(`压力 ${(pressure * 100).toFixed(0)}%`, this.canvas.width / 2, y);
+                    
+                    // 绘制参考线条
+                    this.ctx.strokeStyle = '#4b5563';
+                    this.ctx.lineWidth = 2 + (pressure * 10);
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(100, y + 10);
+                    this.ctx.lineTo(this.canvas.width - 100, y + 10);
+                    this.ctx.stroke();
+                }
+                
+                this.log('压力测试图案已绘制，请尝试使用不同压力绘制线条');
+            }
+            
+            resetSettings() {
+                this.log('重置所有设置...');
+                
+                this.clearCanvas();
+                this.isDrawing = false;
+                this.lastPoint = null;
+                this.currentDevice = null;
+                this.pressureSupported = false;
+                
+                this.updateDeviceInfo();
+                this.updateRealTimeData(0, 0, 0, 0);
+                
+                this.log('设置已重置');
+            }
+        }
+        
+        // 初始化诊断工具
+        document.addEventListener('DOMContentLoaded', () => {
+            const diagnosticTool = new PenDiagnosticTool();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>专业Web绘图应用</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#6366F1',
+                        accent: '#8B5CF6',
+                        dark: '#1F2937',
+                        'dark-light': '#374151',
+                        'dark-lighter': '#4B5563'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            
+            .glass-effect {
+                @apply bg-opacity-20 backdrop-blur-lg border border-white/10;
+            }
+            
+            .scrollbar-thin {
+                scrollbar-width: thin;
+                scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+            }
+            
+            .scrollbar-thin::-webkit-scrollbar {
+                width: 6px;
+            }
+            
+            .scrollbar-thin::-webkit-scrollbar-track {
+                background: transparent;
+            }
+            
+            .scrollbar-thin::-webkit-scrollbar-thumb {
+                background: rgba(255, 255, 255, 0.2);
+                border-radius: 3px;
+            }
+            
+            .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+                background: rgba(255, 255, 255, 0.3);
+            }
+        }
+        
+        body {
+            @apply bg-gradient-to-br from-gray-900 to-gray-800 text-gray-100 min-h-screen overflow-hidden;
+        }
+        
+        .app-container {
+            @apply flex flex-col h-screen;
+        }
+        
+        .main-content {
+            @apply flex flex-1 overflow-hidden;
+        }
+        
+        .sidebar {
+            @apply w-64 bg-dark glass-effect border-r border-gray-700 flex flex-col;
+        }
+        
+        .canvas-container {
+            @apply flex-1 flex items-center justify-center p-4 overflow-auto bg-gray-900;
+        }
+        
+        .canvas-wrapper {
+            @apply relative bg-gray-800 rounded-lg shadow-2xl overflow-hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        
+        canvas {
+            @apply block border border-gray-700;
+        }
+        
+        .color-swatch {
+            @apply w-6 h-6 rounded-full border border-gray-600 cursor-pointer transition-transform hover:scale-110 hover:border-white;
+        }
+        
+        .color-swatch.active {
+            @apply ring-2 ring-white ring-offset-2 ring-offset-gray-800;
+        }
+        
+        .tool-btn {
+            @apply w-10 h-10 rounded-lg flex items-center justify-center text-gray-300 hover:bg-gray-700 transition-all duration-200 ease-in-out;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .tool-btn i {
+            @apply text-lg transition-transform duration-200;
+        }
+        
+        .tool-btn.active {
+            @apply bg-primary/20 text-primary border border-primary/30;
+        }
+        
+        .tool-btn.active i {
+            @apply transform scale-110;
+        }
+        
+        /* 工具提示样式 */
+        .tool-btn::after {
+            content: attr(title);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%) translateY(5px);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s ease-out;
+            z-index: 1000;
+        }
+        
+        .tool-btn:hover::after {
+            opacity: 1;
+            transform: translateX(-50%) translateY(-5px);
+        }
+        
+        .brush-preset {
+            @apply w-8 h-8 rounded-lg border border-gray-600 cursor-pointer transition-all duration-200 hover:border-white hover:scale-110;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .brush-preset.active {
+            @apply border-primary ring-1 ring-primary;
+        }
+        
+        .layer-item {
+            @apply flex items-center space-x-2 p-2 rounded hover:bg-gray-700 cursor-pointer transition-colors;
+        }
+        
+        .layer-item.active {
+            @apply bg-gray-700;
+        }
+        
+        .layer-thumbnail {
+            @apply w-8 h-8 bg-gray-600 rounded border border-gray-500;
+        }
+        
+        .layer-name {
+            @apply flex-1 text-sm truncate;
+        }
+        
+        .slider {
+            @apply w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer;
+        }
+        
+        .slider::-webkit-slider-thumb {
+            @apply appearance-none w-3 h-3 bg-primary rounded-full cursor-pointer transition-transform hover:scale-125;
+        }
+        
+        .menu-bar {
+            @apply bg-dark glass-effect border-b border-gray-700 py-2 px-4 flex items-center justify-between;
+        }
+        
+        .menu-left {
+            @apply flex items-center space-x-4;
+        }
+        
+        .logo {
+            @apply text-xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent;
+        }
+        
+        .menu-right {
+            @apply flex items-center space-x-4;
+        }
+        
+        .status-indicator {
+            @apply flex items-center space-x-2 text-sm;
+        }
+        
+        .status-dot {
+            @apply w-2 h-2 rounded-full bg-green-500 animate-pulse;
+        }
+        
+        .input-field {
+            @apply bg-gray-800 border border-gray-700 rounded px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary;
+        }
+        
+        .btn {
+            @apply px-3 py-1 rounded text-sm font-medium transition-colors duration-200;
+        }
+        
+        .btn-primary {
+            @apply bg-primary hover:bg-primary/90 text-white;
+        }
+        
+        .btn-secondary {
+            @apply bg-gray-700 hover:bg-gray-600 text-gray-200;
+        }
+        
+        .btn-outline {
+            @apply border border-gray-600 hover:bg-gray-700 text-gray-300;
+        }
+        
+        /* 动画效果 */
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateX(-20px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 1024px) {
+            .sidebar {
+                @apply w-56;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .sidebar {
+                @apply w-48;
+            }
+            
+            .canvas-wrapper {
+                @apply scale-95;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 菜单栏 -->
+        <div class="menu-bar">
+            <div class="menu-left">
+                <div class="logo">Canvas Studio</div>
+                <div class="text-sm text-gray-400">专业绘图应用</div>
+            </div>
+            <div class="menu-right">
+                <div class="status-indicator">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="canvasStatus">就绪</span>
+                </div>
+                <div class="text-sm text-gray-400" id="currentToolDisplay">当前工具: 画笔</div>
+            </div>
+        </div>
+        
+        <!-- 主要内容区域 -->
+        <div class="main-content">
+            <!-- 左侧边栏 -->
+            <div class="sidebar">
+                <!-- 颜色选择器 -->
+                <div class="p-4 border-b border-gray-700">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">颜色</h3>
+                    <div class="grid grid-cols-8 gap-2 mb-3">
+                        <div class="color-swatch bg-black cursor-pointer" data-color="#000000"></div>
+                        <div class="color-swatch bg-white cursor-pointer" data-color="#FFFFFF"></div>
+                        <div class="color-swatch bg-red-500 cursor-pointer" data-color="#EF4444"></div>
+                        <div class="color-swatch bg-orange-500 cursor-pointer" data-color="#F97316"></div>
+                        <div class="color-swatch bg-yellow-500 cursor-pointer" data-color="#EAB308"></div>
+                        <div class="color-swatch bg-green-500 cursor-pointer" data-color="#22C55E"></div>
+                        <div class="color-swatch bg-blue-500 cursor-pointer" data-color="#3B82F6"></div>
+                        <div class="color-swatch bg-purple-500 cursor-pointer" data-color="#A855F7"></div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <input type="color" id="colorPicker" class="w-8 h-8 rounded cursor-pointer" value="#FFFFFF">
+                        <input type="range" id="opacitySlider" class="flex-1" min="0" max="100" value="100">
+                        <span class="text-xs text-gray-400 w-8 text-right">%</span>
+                    </div>
+                </div>
+                
+                <!-- 工具网格区域 -->
+                <div class="p-4 border-b border-gray-700">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">工具</h3>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button class="tool-btn active" data-tool="brush" title="画笔 (B)">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <button class="tool-btn" data-tool="eraser" title="橡皮擦 (E)">
+                            <i class="fa fa-eraser"></i>
+                        </button>
+                        <button class="tool-btn" data-tool="line" title="直线 (L)">
+                            <i class="fa fa-minus"></i>
+                        </button>
+                        <button class="tool-btn" data-tool="rectangle" title="矩形 (R)">
+                            <i class="fa fa-square-o"></i>
+                        </button>
+                        <button class="tool-btn" data-tool="circle" title="圆形 (C)">
+                            <i class="fa fa-circle-o"></i>
+                        </button>
+                        <button class="tool-btn" id="selectBtn" title="选择 (V)">
+                            <i class="fa fa-mouse-pointer"></i>
+                        </button>
+                        <button class="tool-btn" id="undoBtn" title="撤销 (Ctrl+Z)">
+                            <i class="fa fa-undo"></i>
+                        </button>
+                        <button class="tool-btn" id="redoBtn" title="重做 (Ctrl+Y)">
+                            <i class="fa fa-repeat"></i>
+                        </button>
+                        <button class="tool-btn" id="clearBtn" title="清空画布">
+                            <i class="fa fa-trash"></i>
+                        </button>
+                        <button class="tool-btn" id="saveBtn" title="保存 (Ctrl+S)">
+                            <i class="fa fa-save"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 动态参数面板 -->
+                <div class="p-4 border-b border-gray-700">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3" id="paramsTitle">笔刷参数</h3>
+                    
+                    <!-- 画笔参数 -->
+                    <div id="brushParams" class="space-y-3">
+                        <!-- 笔刷预设 -->
+                        <div>
+                            <h4 class="text-xs text-gray-400 mb-2">笔刷预设</h4>
+                            <div class="grid grid-cols-4 gap-2">
+                                <button class="brush-preset active" data-brush="round" title="标准圆形笔刷">
+                                    <div class="w-full h-full rounded-full bg-gray-600"></div>
+                                </button>
+                                <button class="brush-preset" data-brush="texture" title="纹理笔刷">
+                                    <div class="w-full h-full rounded-full bg-gray-600 opacity-70"></div>
+                                </button>
+                                <button class="brush-preset" data-brush="watercolor" title="水彩笔刷">
+                                    <div class="w-full h-full rounded-full bg-gray-600 opacity-50"></div>
+                                </button>
+                                <button class="brush-preset" data-brush="oil" title="油画笔刷">
+                                    <div class="w-full h-full rounded-full bg-gray-600 opacity-80"></div>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">大小</span>
+                                <span class="text-xs text-gray-400" id="sizeValue">10px</span>
+                            </div>
+                            <input type="range" id="sizeSlider" class="w-full" min="1" max="50" value="10">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">压感灵敏度</span>
+                                <span class="text-xs text-gray-400" id="pressureValue">10</span>
+                            </div>
+                            <input type="range" id="pressureSlider" class="w-full" min="1" max="30" value="10">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">不透明度</span>
+                                <span class="text-xs text-gray-400" id="opacityValue">100%</span>
+                            </div>
+                            <input type="range" id="opacitySlider2" class="w-full" min="1" max="100" value="100">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">流量</span>
+                                <span class="text-xs text-gray-400" id="flowValue">100%</span>
+                            </div>
+                            <input type="range" id="flowSlider" class="w-full" min="1" max="100" value="100">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">硬度</span>
+                                <span class="text-xs text-gray-400" id="hardnessValue">100%</span>
+                            </div>
+                            <input type="range" id="hardnessSlider" class="w-full" min="0" max="100" value="100">
+                        </div>
+                    </div>
+                    
+                    <!-- 橡皮擦参数 -->
+                    <div id="eraserParams" class="space-y-3 hidden">
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">大小</span>
+                                <span class="text-xs text-gray-400" id="eraserSizeValue">20px</span>
+                            </div>
+                            <input type="range" id="eraserSizeSlider" class="w-full" min="1" max="50" value="20">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">硬度</span>
+                                <span class="text-xs text-gray-400" id="eraserHardnessValue">100%</span>
+                            </div>
+                            <input type="range" id="eraserHardnessSlider" class="w-full" min="0" max="100" value="100">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">不透明度</span>
+                                <span class="text-xs text-gray-400" id="eraserOpacityValue">100%</span>
+                            </div>
+                            <input type="range" id="eraserOpacitySlider" class="w-full" min="1" max="100" value="100">
+                        </div>
+                    </div>
+                    
+                    <!-- 形状工具参数 -->
+                    <div id="shapeParams" class="space-y-3 hidden">
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">线条粗细</span>
+                                <span class="text-xs text-gray-400" id="strokeWidthValue">2px</span>
+                            </div>
+                            <input type="range" id="strokeWidthSlider" class="w-full" min="1" max="20" value="2">
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs text-gray-400">线条样式</span>
+                            </div>
+                            <select id="lineStyleSelect" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs">
+                                <option value="solid">实线</option>
+                                <option value="dashed">虚线</option>
+                                <option value="dotted">点线</option>
+                            </select>
+                        </div>
+                        
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="fillShape" class="rounded text-blue-500">
+                            <label for="fillShape" class="text-xs text-gray-300">填充形状</label>
+                        </div>
+                    </div>
+                    
+                    <!-- 选择工具参数 -->
+                    <div id="selectParams" class="space-y-3 hidden">
+                        <div class="grid grid-cols-2 gap-2">
+                            <button class="w-full py-1 text-xs bg-gray-800 hover:bg-gray-700 rounded transition-colors" id="moveSelection">
+                                移动
+                            </button>
+                            <button class="w-full py-1 text-xs bg-gray-800 hover:bg-gray-700 rounded transition-colors" id="resizeSelection">
+                                缩放
+                            </button>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-2">
+                            <button class="w-full py-1 text-xs bg-gray-800 hover:bg-gray-700 rounded transition-colors" id="copySelection">
+                                复制
+                            </button>
+                            <button class="w-full py-1 text-xs bg-gray-800 hover:bg-gray-700 rounded transition-colors" id="deleteSelection">
+                                删除
+                            </button>
+                        </div>
+                        
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="showBorders" class="rounded text-blue-500" checked>
+                            <label for="showBorders" class="text-xs text-gray-300">显示边框</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 图层面板 -->
+                <div class="p-4 flex-1 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">图层</h3>
+                        <button class="btn btn-outline text-xs px-2 py-0.5" id="addLayerBtn">
+                            <i class="fa fa-plus mr-1"></i>添加
+                        </button>
+                    </div>
+                    <div class="space-y-2 overflow-y-auto scrollbar-thin flex-1" id="layersContainer">
+                        <div class="layer-item active" data-layer-index="0">
+                            <div class="layer-thumbnail"></div>
+                            <div class="layer-name">背景图层</div>
+                            <button class="text-xs text-gray-400 hover:text-white" title="删除图层" disabled>
+                                <i class="fa fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 画布区域 -->
+            <div class="canvas-container">
+                <div class="canvas-wrapper">
+                    <canvas id="mainCanvas" width="1200" height="800"></canvas>
+                    <canvas id="previewCanvas" width="1200" height="800" class="absolute top-0 left-0 pointer-events-none"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let canvas, ctx;
+        let previewCanvas, previewCtx;
+        let currentTool = 'brush';
+        let currentColor = '#FFFFFF';
+        let currentColorHex = '#FFFFFF';
+        let isDrawing = false;
+        let startX = 0, startY = 0;
+        let isPointerDevice = false;
+        let lastPressure = 0.5;
+        
+        // 笔刷参数
+        const brushParams = {
+            size: 10,
+            pressureSensitivity: 10,
+            opacity: 100,
+            flow: 100,
+            hardness: 100,
+            type: 'round'
+        };
+        
+        // 初始化橡皮擦参数
+        const eraserParams = {
+            size: 20,
+            hardness: 100,
+            opacity: 100
+        };
+        
+        // 初始化形状工具参数
+        const shapeParams = {
+            strokeWidth: 2,
+            lineStyle: 'solid',
+            fill: false
+        };
+        
+        // 图层系统
+        let layers = [];
+        let currentLayerIndex = 0;
+        
+        // 历史记录系统
+        let history = [];
+        let historyIndex = -1;
+        const maxHistorySize = 50;
+        
+        // 纹理画布
+        let textureCanvas, textureCtx;
+        
+        // 初始化函数
+        function initialize() {
+            initializeCanvas();
+            initializeTextureCanvas();
+            initializeLayers();
+            initializeEventListeners();
+            detectInputDevice();
+            updateBrushInfo();
+            document.getElementById('canvasStatus').textContent = '就绪';
+            
+            // 隐藏顶部工具栏
+            document.querySelector('.toolbar').style.display = 'none';
+            
+            // 更新当前工具显示
+            updateCurrentToolDisplay();
+            
+            // 添加平滑的初始化动画
+            document.querySelectorAll('.tool-btn, .color-swatch, .brush-preset, .layer-item').forEach((element, index) => {
+                element.style.opacity = '0';
+                element.style.transform = 'translateY(10px)';
+                setTimeout(() => {
+                    element.style.transition = 'all 0.4s ease-out';
+                    element.style.opacity = '1';
+                    element.style.transform = 'translateY(0)';
+                }, index * 30);
+            });
+        }
+        
+        // 初始化画布
+        function initializeCanvas() {
+            canvas = document.getElementById('mainCanvas');
+            ctx = canvas.getContext('2d');
+            
+            previewCanvas = document.getElementById('previewCanvas');
+            previewCtx = previewCanvas.getContext('2d');
+            
+            // 设置画布样式
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            // 创建初始历史记录
+            saveToHistory();
+        }
+        
+        // 初始化纹理画布
+        function initializeTextureCanvas() {
+            textureCanvas = document.createElement('canvas');
+            textureCanvas.width = 200;
+            textureCanvas.height = 200;
+            textureCtx = textureCanvas.getContext('2d');
+            
+            // 创建纸张纹理
+            createPaperTexture();
+        }
+        
+        // 创建纸张纹理
+        function createPaperTexture() {
+            const imgData = textureCtx.createImageData(textureCanvas.width, textureCanvas.height);
+            const data = imgData.data;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                const noise = Math.random() * 20 - 10;
+                data[i] = noise;
+                data[i + 1] = noise;
+                data[i + 2] = noise;
+                data[i + 3] = Math.random() * 30;
+            }
+            
+            textureCtx.putImageData(imgData, 0, 0);
+        }
+        
+        // 初始化图层系统
+        function initializeLayers() {
+            const backgroundLayer = {
+                canvas: document.createElement('canvas'),
+                ctx: null,
+                name: '背景图层',
+                visible: true,
+                opacity: 100
+            };
+            
+            backgroundLayer.canvas.width = canvas.width;
+            backgroundLayer.canvas.height = canvas.height;
+            backgroundLayer.ctx = backgroundLayer.canvas.getContext('2d');
+            
+            // 设置透明背景
+            backgroundLayer.ctx.fillStyle = 'transparent';
+            backgroundLayer.ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            layers.push(backgroundLayer);
+            updateLayerThumbnails();
+        }
+        
+        // 获取当前图层
+        function getCurrentLayer() {
+            return layers[currentLayerIndex];
+        }
+        
+        // 更新图层缩略图
+        function updateLayerThumbnails() {
+            const container = document.getElementById('layersContainer');
+            container.innerHTML = '';
+            
+            layers.forEach((layer, index) => {
+                const layerElement = document.createElement('div');
+                layerElement.className = `layer-item ${index === currentLayerIndex ? 'active' : ''}`;
+                layerElement.dataset.layerIndex = index;
+                
+                layerElement.innerHTML = `
+                    <div class="layer-thumbnail" style="background-image: url('${layer.canvas.toDataURL('image/png')}')"></div>
+                    <div class="layer-name">${layer.name}</div>
+                    <button class="text-xs text-gray-400 hover:text-white ${index === 0 ? 'opacity-50 cursor-not-allowed' : ''}" 
+                            title="删除图层" ${index === 0 ? 'disabled' : ''}>
+                        <i class="fa fa-trash"></i>
+                    </button>
+                `;
+                
+                container.appendChild(layerElement);
+                
+                // 添加事件监听器
+                layerElement.addEventListener('click', (e) => {
+                    if (!e.target.closest('button')) {
+                        selectLayer(index);
+                    }
+                });
+                
+                const deleteBtn = layerElement.querySelector('button');
+                if (deleteBtn && !deleteBtn.disabled) {
+                    deleteBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        deleteLayer(index);
+                    });
+                }
+            });
+        }
+        
+        // 选择图层
+        function selectLayer(index) {
+            if (index >= 0 && index < layers.length) {
+                currentLayerIndex = index;
+                updateLayerThumbnails();
+                redrawCanvas();
+            }
+        }
+        
+        // 添加图层
+        function addLayer() {
+            const newLayer = {
+                canvas: document.createElement('canvas'),
+                ctx: null,
+                name: `图层 ${layers.length}`,
+                visible: true,
+                opacity: 100
+            };
+            
+            newLayer.canvas.width = canvas.width;
+            newLayer.canvas.height = canvas.height;
+            newLayer.ctx = newLayer.canvas.getContext('2d');
+            
+            // 设置透明背景
+            newLayer.ctx.fillStyle = 'transparent';
+            newLayer.ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            layers.push(newLayer);
+            currentLayerIndex = layers.length - 1;
+            updateLayerThumbnails();
+            redrawCanvas();
+        }
+        
+        // 删除图层
+        function deleteLayer(index) {
+            if (index > 0 && index < layers.length) {
+                layers.splice(index, 1);
+                if (currentLayerIndex >= layers.length) {
+                    currentLayerIndex = layers.length - 1;
+                }
+                updateLayerThumbnails();
+                redrawCanvas();
+                saveToHistory();
+            }
+        }
+        
+        // 重绘画布
+        function redrawCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            layers.forEach(layer => {
+                if (layer.visible) {
+                    ctx.globalAlpha = layer.opacity / 100;
+                    ctx.drawImage(layer.canvas, 0, 0);
+                }
+            });
+            
+            ctx.globalAlpha = 1.0;
+        }
+        
+        // 重绘图层
+        function redrawLayer(layer) {
+            // 这个函数主要用于清除图层上的临时预览内容
+            // 不应该清除整个图层内容
+            if (currentTool === 'line' || currentTool === 'rectangle' || currentTool === 'circle') {
+                // 保存当前图层内容
+                const tempImage = new Image();
+                tempImage.src = layer.canvas.toDataURL();
+                tempImage.onload = () => {
+                    layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+                    layer.ctx.drawImage(tempImage, 0, 0);
+                };
+            }
+        }
+        
+        // 更新预览画布
+        function updatePreviewCanvas() {
+            previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+            
+            // 复制当前图层到预览画布
+            const currentLayer = getCurrentLayer();
+            if (currentLayer) {
+                previewCtx.drawImage(currentLayer.canvas, 0, 0);
+            }
+        }
+        
+        // 保存到历史记录
+        function saveToHistory() {
+            const canvasState = canvas.toDataURL('image/png');
+            
+            // 移除当前索引之后的历史记录
+            history = history.slice(0, historyIndex + 1);
+            
+            // 添加新的历史记录
+            history.push(canvasState);
+            
+            // 限制历史记录大小
+            if (history.length > maxHistorySize) {
+                history.shift();
+            } else {
+                historyIndex++;
+            }
+            
+            // 更新撤销/重做按钮状态
+            updateUndoRedoButtons();
+        }
+        
+        // 撤销
+        function undo() {
+            if (historyIndex > 0) {
+                historyIndex--;
+                loadFromHistory();
+            }
+        }
+        
+        // 重做
+        function redo() {
+            if (historyIndex < history.length - 1) {
+                historyIndex++;
+                loadFromHistory();
+            }
+        }
+        
+        // 从历史记录加载
+        function loadFromHistory() {
+            const img = new Image();
+            img.onload = () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                updateUndoRedoButtons();
+            };
+            img.src = history[historyIndex];
+        }
+        
+        // 更新撤销/重做按钮状态
+        function updateUndoRedoButtons() {
+            const undoBtn = document.getElementById('undoBtn');
+            const redoBtn = document.getElementById('redoBtn');
+            
+            undoBtn.disabled = historyIndex <= 0;
+            redoBtn.disabled = historyIndex >= history.length - 1;
+            
+            undoBtn.classList.toggle('opacity-50', undoBtn.disabled);
+            redoBtn.classList.toggle('opacity-50', redoBtn.disabled);
+        }
+        
+        // 检测输入设备
+        function detectInputDevice() {
+            const checkForPointerDevice = () => {
+                isPointerDevice = navigator.maxTouchPoints > 0 || 
+                                window.matchMedia('(pointer: coarse)').matches ||
+                                window.matchMedia('(hover: none)').matches;
+                
+                if (isPointerDevice) {
+                    document.getElementById('canvasStatus').textContent = '触控设备已连接';
+                    document.getElementById('statusDot').classList.add('bg-blue-500');
+                } else {
+                    document.getElementById('canvasStatus').textContent = '鼠标/数位板模式';
+                    document.getElementById('statusDot').classList.add('bg-green-500');
+                }
+            };
+            
+            checkForPointerDevice();
+            
+            // 监听设备变化
+            window.addEventListener('devicechange', checkForPointerDevice);
+        }
+        
+        // 更新笔刷信息显示
+        function updateBrushInfo() {
+            // 这里可以添加笔刷信息的显示逻辑
+            console.log('笔刷信息已更新:', brushParams);
+        }
+        
+        // 更新当前工具显示
+        function updateCurrentToolDisplay() {
+            const toolNames = {
+                'brush': '画笔',
+                'eraser': '橡皮擦',
+                'line': '直线',
+                'rectangle': '矩形',
+                'circle': '圆形',
+                'select': '选择'
+            };
+            
+            document.getElementById('currentToolDisplay').textContent = `当前工具: ${toolNames[currentTool] || currentTool}`;
+        }
+        
+        // 更新工具按钮状态
+        function updateToolButtons() {
+            document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tool === currentTool);
+            });
+            updateParameterPanel();
+        }
+        
+        // 更新参数面板
+        function updateParameterPanel() {
+            const paramsTitle = document.getElementById('paramsTitle');
+            const brushParams = document.getElementById('brushParams');
+            const eraserParams = document.getElementById('eraserParams');
+            const shapeParams = document.getElementById('shapeParams');
+            const selectParams = document.getElementById('selectParams');
+            
+            // 隐藏所有参数面板
+            brushParams.classList.add('hidden');
+            eraserParams.classList.add('hidden');
+            shapeParams.classList.add('hidden');
+            selectParams.classList.add('hidden');
+            
+            // 根据当前工具显示对应的参数面板
+            switch(currentTool) {
+                case 'brush':
+                    paramsTitle.textContent = '笔刷参数';
+                    brushParams.classList.remove('hidden');
+                    break;
+                case 'eraser':
+                    paramsTitle.textContent = '橡皮擦参数';
+                    eraserParams.classList.remove('hidden');
+                    break;
+                case 'line':
+                case 'rectangle':
+                case 'circle':
+                    paramsTitle.textContent = '形状参数';
+                    shapeParams.classList.remove('hidden');
+                    break;
+                case 'select':
+                    paramsTitle.textContent = '选择工具';
+                    selectParams.classList.remove('hidden');
+                    break;
+                default:
+                    paramsTitle.textContent = '工具参数';
+                    break;
+            }
+        }
+        
+        // 重置画布状态
+        function resetCanvasState() {
+            isDrawing = false;
+            previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        }
+        
+        // 初始化事件监听器
+        function initializeEventListeners() {
+            // 工具按钮事件
+            document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    currentTool = btn.dataset.tool;
+                    updateToolButtons();
+                    updateCurrentToolDisplay();
+                    resetCanvasState();
+                });
+            });
+            
+            // 选择按钮事件
+            document.getElementById('selectBtn').addEventListener('click', () => {
+                currentTool = 'select';
+                updateToolButtons();
+                updateCurrentToolDisplay();
+                resetCanvasState();
+            });
+            
+            // 撤销/重做按钮事件
+            document.getElementById('undoBtn').addEventListener('click', undo);
+            document.getElementById('redoBtn').addEventListener('click', redo);
+            
+            // 清空按钮事件
+            document.getElementById('clearBtn').addEventListener('click', () => {
+                if (confirm('确定要清空当前图层吗？')) {
+                    const currentLayer = getCurrentLayer();
+                    currentLayer.ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    redrawCanvas();
+                    saveToHistory();
+                }
+            });
+            
+            // 保存按钮事件
+            document.getElementById('saveBtn').addEventListener('click', saveCanvas);
+            
+            // 颜色选择器事件
+            document.querySelectorAll('.color-swatch').forEach(swatch => {
+                swatch.addEventListener('click', () => {
+                    const color = swatch.dataset.color;
+                    currentColorHex = color;
+                    currentColor = hexToRgba(color, brushParams.opacity / 100);
+                    document.getElementById('colorPicker').value = color;
+                    document.getElementById('opacitySlider').value = brushParams.opacity;
+                    
+                    // 更新活动状态
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+                    swatch.classList.add('active');
+                });
+            });
+            
+            // 颜色选择器输入事件
+            document.getElementById('colorPicker').addEventListener('input', (e) => {
+                currentColorHex = e.target.value;
+                currentColor = hexToRgba(currentColorHex, brushParams.opacity / 100);
+                document.getElementById('opacitySlider').value = brushParams.opacity;
+            });
+            
+            // 不透明度滑块事件（颜色选择器中的）
+            document.getElementById('opacitySlider').addEventListener('input', (e) => {
+                currentColor = hexToRgba(currentColorHex, parseInt(e.target.value) / 100);
+                document.getElementById('opacitySlider2').value = e.target.value;
+                document.getElementById('opacityValue').textContent = `${e.target.value}%`;
+            });
+            
+            // 笔刷参数滑块事件
+            document.getElementById('sizeSlider').addEventListener('input', (e) => {
+                brushParams.size = parseInt(e.target.value);
+                document.getElementById('sizeValue').textContent = `${brushParams.size}px`;
+                updateBrushInfo();
+            });
+            
+            document.getElementById('pressureSlider').addEventListener('input', (e) => {
+                brushParams.pressureSensitivity = parseInt(e.target.value);
+                document.getElementById('pressureValue').textContent = brushParams.pressureSensitivity;
+                updateBrushInfo();
+            });
+            
+            document.getElementById('opacitySlider2').addEventListener('input', (e) => {
+                brushParams.opacity = parseInt(e.target.value);
+                currentColor = hexToRgba(currentColorHex, brushParams.opacity / 100);
+                document.getElementById('opacityValue').textContent = `${brushParams.opacity}%`;
+                document.getElementById('opacitySlider').value = brushParams.opacity;
+            });
+            
+            document.getElementById('flowSlider').addEventListener('input', (e) => {
+                brushParams.flow = parseInt(e.target.value);
+                document.getElementById('flowValue').textContent = `${brushParams.flow}%`;
+                updateBrushInfo();
+            });
+            
+            document.getElementById('hardnessSlider').addEventListener('input', (e) => {
+                brushParams.hardness = parseInt(e.target.value);
+                document.getElementById('hardnessValue').textContent = `${brushParams.hardness}%`;
+                updateBrushInfo();
+            });
+            
+            // 笔刷预设事件
+            document.querySelectorAll('.brush-preset').forEach(preset => {
+                preset.addEventListener('click', () => {
+                    brushParams.type = preset.dataset.brush;
+                    document.querySelectorAll('.brush-preset').forEach(p => p.classList.remove('active'));
+                    preset.classList.add('active');
+                    updateBrushInfo();
+                });
+            });
+            
+            // 橡皮擦参数滑块事件
+            document.getElementById('eraserSizeSlider').addEventListener('input', (e) => {
+                eraserParams.size = parseInt(e.target.value);
+                document.getElementById('eraserSizeValue').textContent = `${eraserParams.size}px`;
+            });
+            
+            document.getElementById('eraserHardnessSlider').addEventListener('input', (e) => {
+                eraserParams.hardness = parseInt(e.target.value);
+                document.getElementById('eraserHardnessValue').textContent = `${eraserParams.hardness}%`;
+            });
+            
+            document.getElementById('eraserOpacitySlider').addEventListener('input', (e) => {
+                eraserParams.opacity = parseInt(e.target.value);
+                document.getElementById('eraserOpacityValue').textContent = `${eraserParams.opacity}%`;
+            });
+            
+            // 形状工具参数事件
+            document.getElementById('strokeWidthSlider').addEventListener('input', (e) => {
+                shapeParams.strokeWidth = parseInt(e.target.value);
+                document.getElementById('strokeWidthValue').textContent = `${shapeParams.strokeWidth}px`;
+            });
+            
+            document.getElementById('lineStyleSelect').addEventListener('change', (e) => {
+                shapeParams.lineStyle = e.target.value;
+            });
+            
+            document.getElementById('fillShape').addEventListener('change', (e) => {
+                shapeParams.fill = e.target.checked;
+            });
+            
+            // 图层相关事件
+            document.getElementById('addLayerBtn').addEventListener('click', addLayer);
+            
+            // 形状工具选择事件
+            document.getElementById('moveSelection').addEventListener('click', () => {
+                // 实现移动选择功能
+                console.log('移动选择');
+            });
+            
+            document.getElementById('resizeSelection').addEventListener('click', () => {
+                // 实现缩放选择功能
+                console.log('缩放选择');
+            });
+            
+            document.getElementById('copySelection').addEventListener('click', () => {
+                // 实现复制选择功能
+                console.log('复制选择');
+            });
+            
+            document.getElementById('deleteSelection').addEventListener('click', () => {
+                // 实现删除选择功能
+                console.log('删除选择');
+            });
+            
+            document.getElementById('showBorders').addEventListener('change', (e) => {
+                // 实现显示/隐藏边框功能
+                console.log('显示边框:', e.target.checked);
+            });
+            
+            // 画布事件
+            canvas.addEventListener('pointerdown', handlePointerDown);
+            canvas.addEventListener('pointermove', handlePointerMove);
+            canvas.addEventListener('pointerup', handlePointerUp);
+            canvas.addEventListener('pointerleave', handlePointerUp);
+            
+            // 键盘快捷键
+            document.addEventListener('keydown', handleKeyDown);
+            
+            // 防止右键菜单
+            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+        
+        // 处理指针按下事件 - 重新设计
+        function handlePointerDown(e) {
+            e.preventDefault();
+            
+            // 获取压力值
+            const pressure = e.pressure || 0.5;
+            lastPressure = pressure;
+            
+            const rect = canvas.getBoundingClientRect();
+            startX = e.clientX - rect.left;
+            startY = e.clientY - rect.top;
+            
+            // 根据工具类型处理
+            if (currentTool === 'select') {
+                handleSelection(startX, startY, e);
+            } else {
+                isDrawing = true;
+                
+                // 开始新的绘制路径
+                const currentLayer = getCurrentLayer();
+                if (currentLayer) {
+                    currentLayer.ctx.beginPath();
+                    currentLayer.ctx.moveTo(startX, startY);
+                }
+                
+                handleDrawing(e);
+            }
+        }
+        
+        // 处理指针移动事件 - 优化版
+        function handlePointerMove(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            
+            // 更新压力值
+            const pressure = e.pressure || lastPressure;
+            lastPressure = pressure;
+            
+            // 直接处理绘图，避免额外的函数调用开销
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (currentTool === 'brush') {
+                const adjustedPressure = Math.pow(pressure, 1 / (brushParams.pressureSensitivity / 10));
+                drawBrush(x, y, adjustedPressure);
+            } else {
+                handleDrawing(e);
+            }
+        }
+        
+        // 处理指针释放事件
+        function handlePointerUp(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            
+            isDrawing = false;
+            saveToHistory();
+            previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        }
+        
+        // 处理绘图逻辑
+        function handleDrawing(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (currentTool === 'select') {
+                // 处理选择工具逻辑
+                handleSelection(x, y, e);
+                return;
+            }
+            
+            // 获取压力值
+            const pressure = e.pressure || 0.5;
+            const adjustedPressure = Math.pow(pressure, 1 / (brushParams.pressureSensitivity / 10));
+            
+            if (currentTool === 'brush') {
+                drawBrush(x, y, adjustedPressure);
+            } else if (currentTool === 'eraser') {
+                erase(x, y, adjustedPressure);
+            } else if (currentTool === 'line') {
+                drawLine(x, y);
+            } else if (currentTool === 'rectangle') {
+                drawRectangle(x, y);
+            } else if (currentTool === 'circle') {
+                drawCircle(x, y);
+            }
+        }
+        
+        // 绘制笔刷 - 修复版，专注于长笔画支持
+        function drawBrush(x, y, pressure) {
+            const currentLayer = getCurrentLayer();
+            if (!currentLayer) return;
+            
+            const ctx = currentLayer.ctx;
+            const size = Math.max(0.1, brushParams.size * pressure);
+            
+            // 设置绘图样式
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = brushParams.opacity / 100 * brushParams.flow / 100;
+            ctx.strokeStyle = currentColor;
+            ctx.lineWidth = size;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            // 笔刷类型效果
+            if (brushParams.type === 'texture') {
+                ctx.filter = 'blur(0.5px)';
+            } else if (brushParams.type === 'watercolor') {
+                ctx.filter = 'blur(1px)';
+                ctx.globalAlpha *= 0.7;
+            } else if (brushParams.type === 'oil') {
+                ctx.filter = 'blur(0.3px)';
+            } else {
+                ctx.filter = 'none';
+            }
+            
+            // 硬度设置
+            if (brushParams.hardness < 100) {
+                const gradient = ctx.createRadialGradient(x, y, 0, x, y, size / 2);
+                gradient.addColorStop(0, currentColor);
+                gradient.addColorStop(brushParams.hardness / 100, currentColor);
+                gradient.addColorStop(1, 'transparent');
+                ctx.strokeStyle = gradient;
+            }
+            
+            // 修复的绘图逻辑，确保长笔画支持
+            if (isDrawing) {
+                // 拖动时绘制连续线条
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            } else {
+                // 点击时绘制点
+                ctx.beginPath();
+                ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // 更新主画布
+            redrawCanvas();
+        }
+        
+        // 处理选择工具
+        function handleSelection(x, y, e) {
+            // 这里可以实现选择工具的逻辑
+            console.log('选择工具:', x, y, e.type);
+        }
+        
+        // 擦除
+        function erase(x, y, pressure) {
+            const currentLayer = getCurrentLayer();
+            if (!currentLayer) return;
+            
+            const ctx = currentLayer.ctx;
+            const size = eraserParams.size * pressure;
+            
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.globalAlpha = eraserParams.opacity / 100;
+            ctx.lineWidth = size;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            if (!isDrawing) {
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                
+                // 绘制起始点
+                ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            }
+            
+            // 更新主画布
+            redrawCanvas();
+        }
+        
+        // 绘制直线
+        function drawLine(x, y) {
+            const ctx = getCurrentLayer().ctx;
+            
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = brushParams.opacity / 100;
+            ctx.strokeStyle = currentColor;
+            ctx.lineWidth = shapeParams.strokeWidth;
+            ctx.lineCap = 'round';
+            
+            // 设置线条样式
+            if (shapeParams.lineStyle === 'dashed') {
+                ctx.setLineDash([5, 5]);
+            } else if (shapeParams.lineStyle === 'dotted') {
+                ctx.setLineDash([2, 2]);
+            } else {
+                ctx.setLineDash([]);
+            }
+            
+            if (!isDrawing) {
+                isDrawing = true;
+                startX = x;
+                startY = y;
+            } else {
+                // 清除之前的预览
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                redrawLayer(getCurrentLayer());
+                
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                
+                // 重置线条样式
+                ctx.setLineDash([]);
+            }
+        }
+        
+        // 绘制矩形
+        function drawRectangle(x, y) {
+            const ctx = getCurrentLayer().ctx;
+            
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = brushParams.opacity / 100;
+            ctx.strokeStyle = currentColor;
+            ctx.lineWidth = shapeParams.strokeWidth;
+            
+            // 设置线条样式
+            if (shapeParams.lineStyle === 'dashed') {
+                ctx.setLineDash([5, 5]);
+            } else if (shapeParams.lineStyle === 'dotted') {
+                ctx.setLineDash([2, 2]);
+            } else {
+                ctx.setLineDash([]);
+            }
+            
+            if (!isDrawing) {
+                isDrawing = true;
+                startX = x;
+                startY = y;
+            } else {
+                // 清除之前的预览
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                redrawLayer(getCurrentLayer());
+                
+                const width = x - startX;
+                const height = y - startY;
+                
+                ctx.beginPath();
+                ctx.rect(startX, startY, width, height);
+                
+                if (shapeParams.fill) {
+                    ctx.fillStyle = currentColor;
+                    ctx.fill();
+                }
+                
+                ctx.stroke();
+                
+                // 重置线条样式
+                ctx.setLineDash([]);
+            }
+        }
+        
+        // 绘制圆形
+        function drawCircle(x, y) {
+            const ctx = getCurrentLayer().ctx;
+            
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = brushParams.opacity / 100;
+            ctx.strokeStyle = currentColor;
+            ctx.lineWidth = shapeParams.strokeWidth;
+            
+            // 设置线条样式
+            if (shapeParams.lineStyle === 'dashed') {
+                ctx.setLineDash([5, 5]);
+            } else if (shapeParams.lineStyle === 'dotted') {
+                ctx.setLineDash([2, 2]);
+            } else {
+                ctx.setLineDash([]);
+            }
+            
+            if (!isDrawing) {
+                isDrawing = true;
+                startX = x;
+                startY = y;
+            } else {
+                // 清除之前的预览
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                redrawLayer(getCurrentLayer());
+                
+                const radius = Math.sqrt(Math.pow(x - startX, 2) + Math.pow(y - startY, 2));
+                
+                ctx.beginPath();
+                ctx.arc(startX, startY, radius, 0, Math.PI * 2);
+                
+                if (shapeParams.fill) {
+                    ctx.fillStyle = currentColor;
+                    ctx.fill();
+                }
+                
+                ctx.stroke();
+                
+                // 重置线条样式
+                ctx.setLineDash([]);
+            }
+        }
+        
+        // 保存画布
+        function saveCanvas() {
+            // 创建一个临时画布来合并所有可见图层
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // 设置白色背景
+            tempCtx.fillStyle = '#FFFFFF';
+            tempCtx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制所有可见图层
+            layers.forEach(layer => {
+                if (layer.visible) {
+                    tempCtx.globalAlpha = layer.opacity / 100;
+                    tempCtx.drawImage(layer.canvas, 0, 0);
+                }
+            });
+            
+            tempCtx.globalAlpha = 1.0;
+            
+            // 创建下载链接
+            const link = document.createElement('a');
+            link.download = `canvas-drawing-${new Date().toISOString().slice(0, 10)}.png`;
+            link.href = tempCanvas.toDataURL('image/png');
+            link.click();
+        }
+        
+        // 处理键盘快捷键
+        function handleKeyDown(e) {
+            // Ctrl+Z: 撤销
+            if (e.ctrlKey && e.key === 'z') {
+                e.preventDefault();
+                undo();
+            }
+            
+            // Ctrl+Y: 重做
+            if (e.ctrlKey && e.key === 'y') {
+                e.preventDefault();
+                redo();
+            }
+            
+            // Ctrl+S: 保存
+            if (e.ctrlKey && e.key === 's') {
+                e.preventDefault();
+                saveCanvas();
+            }
+            
+            // 数字键切换工具
+            if (e.key >= '1' && e.key <= '6' && !e.ctrlKey && !e.altKey) {
+                const tools = ['brush', 'eraser', 'line', 'rectangle', 'circle', 'select'];
+                const toolIndex = parseInt(e.key) - 1;
+                if (toolIndex < tools.length) {
+                    currentTool = tools[toolIndex];
+                    updateToolButtons();
+                    updateCurrentToolDisplay();
+                    resetCanvasState();
+                }
+            }
+        }
+        
+        // 辅助函数：HEX颜色转RGBA
+        function hexToRgba(hex, alpha = 1) {
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+        
+        // 启动应用
+        document.addEventListener('DOMContentLoaded', initialize);
+    </script>
+</body>
+</html>

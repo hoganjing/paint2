@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>压感笔诊断工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto p-4">
+        <h1 class="text-3xl font-bold text-center mb-8">压感笔诊断工具</h1>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- 左侧测试区域 -->
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <h2 class="text-xl font-semibold mb-4">压感笔测试</h2>
+                
+                <!-- 实时状态显示 -->
+                <div class="mb-6 bg-blue-50 p-4 rounded-lg">
+                    <div class="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <span class="font-medium text-blue-700">设备类型:</span>
+                            <span id="deviceType" class="font-mono ml-2">未知</span>
+                        </div>
+                        <div>
+                            <span class="font-medium text-blue-700">压力值:</span>
+                            <span id="pressureValue" class="font-mono ml-2">0.000</span>
+                        </div>
+                        <div>
+                            <span class="font-medium text-blue-700">指针ID:</span>
+                            <span id="pointerId" class="font-mono ml-2">-</span>
+                        </div>
+                        <div>
+                            <span class="font-medium text-blue-700">接触状态:</span>
+                            <span id="contactState" class="font-mono ml-2">未接触</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 压力可视化 -->
+                <div class="mb-6">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-sm font-medium text-gray-700">压力可视化</label>
+                        <span id="pressurePercent" class="text-sm font-mono">0%</span>
+                    </div>
+                    <div class="w-full h-4 bg-gray-200 rounded-full overflow-hidden">
+                        <div id="pressureBar" class="h-full bg-blue-500 transition-all duration-100" style="width: 0%"></div>
+                    </div>
+                </div>
+                
+                <!-- 测试画布 -->
+                <canvas id="testCanvas" class="border-2 border-gray-300 rounded-lg w-full h-64 bg-white cursor-crosshair"></canvas>
+                
+                <div class="mt-4 text-sm text-gray-600">
+                    <p><i class="fa fa-info-circle text-blue-500 mr-1"></i> 请使用压感笔在画布上绘制，观察压力值变化</p>
+                </div>
+            </div>
+            
+            <!-- 右侧调试信息 -->
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold">详细调试信息</h2>
+                    <button id="clearLogBtn" class="px-3 py-1 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 text-sm">
+                        清空日志
+                    </button>
+                </div>
+                
+                <!-- 事件日志 -->
+                <div id="eventLog" class="text-sm font-mono h-96 overflow-y-auto bg-gray-50 p-4 rounded">
+                    <div class="text-gray-500">开始测试... 请使用压感笔在画布上操作</div>
+                </div>
+                
+                <!-- 设备能力检测 -->
+                <div class="mt-6">
+                    <h3 class="text-lg font-semibold mb-3">设备能力</h3>
+                    <div class="grid grid-cols-1 gap-3 text-sm">
+                        <div class="bg-gray-50 p-3 rounded">
+                            <div class="font-medium mb-1">PointerEvent 支持</div>
+                            <div id="pointerEventSupport" class="font-mono">-</div>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <div class="font-medium mb-1">压力支持</div>
+                            <div id="pressureSupport" class="font-mono">-</div>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <div class="font-medium mb-1">最大触摸点数</div>
+                            <div id="maxTouchPoints" class="font-mono">-</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('testCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // 设置画布尺寸
+            canvas.width = 600;
+            canvas.height = 400;
+            
+            let isDrawing = false;
+            let eventCounter = 0;
+            let currentPressure = 0;
+            let currentDevice = 'unknown';
+            
+            // 初始化画布
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            
+            // 记录日志
+            const logEvent = (message, type = 'info') => {
+                const logDiv = document.getElementById('eventLog');
+                const timestamp = new Date().toLocaleTimeString();
+                const colors = {
+                    'info': 'text-gray-700',
+                    'success': 'text-green-600',
+                    'warning': 'text-yellow-600',
+                    'error': 'text-red-600',
+                    'pressure': 'text-blue-600',
+                    'draw': 'text-purple-600'
+                };
+                
+                eventCounter++;
+                const logEntry = `
+                    <div class="mb-1 pb-1 border-b border-gray-100">
+                        <span class="text-gray-400">[${timestamp}]</span>
+                        <span class="text-gray-500">[${eventCounter}]</span>
+                        <span class="${colors[type]}">${message}</span>
+                    </div>
+                `;
+                
+                // 清空初始提示信息
+                if (eventCounter === 1) {
+                    logDiv.innerHTML = '';
+                }
+                
+                logDiv.innerHTML += logEntry;
+                logDiv.scrollTop = logDiv.scrollHeight;
+                
+                // 限制日志条目数量
+                const entries = logDiv.querySelectorAll('div');
+                if (entries.length > 50) {
+                    entries[0].remove();
+                }
+            };
+            
+            // 更新状态显示
+            const updateStatus = (deviceType, pressure, pointerId, isContact) => {
+                document.getElementById('deviceType').textContent = deviceType;
+                document.getElementById('pressureValue').textContent = pressure.toFixed(3);
+                document.getElementById('pointerId').textContent = pointerId;
+                document.getElementById('contactState').textContent = isContact ? '接触中' : '未接触';
+                
+                // 更新压力条
+                const pressurePercent = Math.round(pressure * 100);
+                document.getElementById('pressurePercent').textContent = `${pressurePercent}%`;
+                document.getElementById('pressureBar').style.width = `${pressurePercent}%`;
+                
+                // 根据压力值改变颜色
+                const hue = Math.round(200 + (pressure * 160)); // 从蓝色到红色
+                document.getElementById('pressureBar').style.backgroundColor = `hsl(${hue}, 100%, 50%)`;
+            };
+            
+            // 获取画布坐标
+            const getCanvasCoordinates = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+                const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+                return { x, y };
+            };
+            
+            // 开始绘制
+            const startDrawing = (x, y, pressure) => {
+                isDrawing = true;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineWidth = 2 + (pressure * 20); // 压力影响线条粗细
+                logEvent(`开始绘制 - 压力: ${pressure.toFixed(3)}, 坐标: (${Math.round(x)}, ${Math.round(y)})`, 'draw');
+            };
+            
+            // 绘制
+            const draw = (x, y, pressure) => {
+                if (!isDrawing) return;
+                
+                ctx.lineWidth = 2 + (pressure * 20); // 压力影响线条粗细
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                
+                logEvent(`绘制线条 - 压力: ${pressure.toFixed(3)}, 坐标: (${Math.round(x)}, ${Math.round(y)})`, 'draw');
+            };
+            
+            // 停止绘制
+            const stopDrawing = () => {
+                if (isDrawing) {
+                    isDrawing = false;
+                    logEvent('停止绘制', 'info');
+                }
+            };
+            
+            // 处理指针按下事件
+            const handlePointerDown = (e) => {
+                e.preventDefault();
+                
+                const coords = getCanvasCoordinates(e);
+                const deviceType = e.pointerType || 'unknown';
+                const pressure = e.pressure !== undefined ? e.pressure : 1;
+                
+                currentDevice = deviceType;
+                currentPressure = pressure;
+                
+                logEvent(`指针按下 - 设备: ${deviceType}, 压力: ${pressure.toFixed(3)}, ID: ${e.pointerId}, 坐标: (${Math.round(coords.x)}, ${Math.round(coords.y)})`, 'pressure');
+                
+                updateStatus(deviceType, pressure, e.pointerId, true);
+                startDrawing(coords.x, coords.y, pressure);
+            };
+            
+            // 处理指针移动事件
+            const handlePointerMove = (e) => {
+                e.preventDefault();
+                
+                const coords = getCanvasCoordinates(e);
+                const pressure = e.pressure !== undefined ? e.pressure : 0;
+                
+                currentPressure = pressure;
+                
+                // 详细记录所有指针移动事件
+                logEvent(`指针移动 - 设备: ${e.pointerType}, 压力: ${pressure.toFixed(3)}, ID: ${e.pointerId}, 坐标: (${Math.round(coords.x)}, ${Math.round(coords.y)})`, 'pressure');
+                
+                updateStatus(e.pointerType, pressure, e.pointerId, true);
+                
+                if (isDrawing) {
+                    draw(coords.x, coords.y, pressure);
+                }
+            };
+            
+            // 处理指针释放事件
+            const handlePointerUp = (e) => {
+                e.preventDefault();
+                
+                logEvent(`指针释放 - 设备: ${e.pointerType}, ID: ${e.pointerId}`, 'info');
+                
+                updateStatus(e.pointerType, 0, e.pointerId, false);
+                stopDrawing();
+            };
+            
+            // 处理指针离开事件
+            const handlePointerLeave = (e) => {
+                e.preventDefault();
+                
+                logEvent(`指针离开 - 设备: ${e.pointerType}, ID: ${e.pointerId}`, 'info');
+                
+                updateStatus(e.pointerType, 0, e.pointerId, false);
+                stopDrawing();
+            };
+            
+            // 处理指针取消事件
+            const handlePointerCancel = (e) => {
+                e.preventDefault();
+                
+                logEvent(`指针取消 - 设备: ${e.pointerType}, ID: ${e.pointerId}`, 'warning');
+                
+                updateStatus(e.pointerType, 0, e.pointerId, false);
+                stopDrawing();
+            };
+            
+            // 检测设备能力
+            const detectDeviceCapabilities = () => {
+                // PointerEvent 支持
+                const hasPointerEvent = window.PointerEvent !== undefined;
+                document.getElementById('pointerEventSupport').textContent = hasPointerEvent ? '✓ 支持' : '✗ 不支持';
+                document.getElementById('pointerEventSupport').className = hasPointerEvent ? 'font-mono text-green-600' : 'font-mono text-red-600';
+                
+                // 最大触摸点数
+                const maxTouchPoints = navigator.maxTouchPoints || 0;
+                document.getElementById('maxTouchPoints').textContent = maxTouchPoints;
+                
+                logEvent(`设备能力检测 - PointerEvent: ${hasPointerEvent}, 最大触摸点数: ${maxTouchPoints}`, 'info');
+            };
+            
+            // 绑定事件
+            const bindEvents = () => {
+                if (window.PointerEvent) {
+                    // 绑定所有指针事件
+                    canvas.addEventListener('pointerdown', handlePointerDown);
+                    canvas.addEventListener('pointermove', handlePointerMove);
+                    canvas.addEventListener('pointerup', handlePointerUp);
+                    canvas.addEventListener('pointerleave', handlePointerLeave);
+                    canvas.addEventListener('pointercancel', handlePointerCancel);
+                    
+                    // 捕获压力支持测试
+                    canvas.addEventListener('pointerdown', function testPressureSupport(e) {
+                        const hasPressure = e.pressure !== undefined && e.pressure > 0;
+                        document.getElementById('pressureSupport').textContent = hasPressure ? '✓ 支持' : '✗ 不支持';
+                        document.getElementById('pressureSupport').className = hasPressure ? 'font-mono text-green-600' : 'font-mono text-red-600';
+                        
+                        logEvent(`压力支持检测: ${hasPressure ? '支持' : '不支持'}`, 'info');
+                        
+                        // 移除测试事件
+                        canvas.removeEventListener('pointerdown', testPressureSupport);
+                    }, { once: true });
+                    
+                    logEvent('已绑定PointerEvent事件', 'success');
+                } else {
+                    logEvent('浏览器不支持PointerEvent', 'warning');
+                }
+                
+                // 防止触摸设备的默认行为
+                canvas.style.touchAction = 'none';
+            };
+            
+            // 绑定控制事件
+            const bindControlEvents = () => {
+                document.getElementById('clearLogBtn').addEventListener('click', () => {
+                    document.getElementById('eventLog').innerHTML = '<div class="text-gray-500">日志已清空</div>';
+                    eventCounter = 0;
+                });
+            };
+            
+            // 初始化
+            const init = () => {
+                detectDeviceCapabilities();
+                bindEvents();
+                bindControlEvents();
+                logEvent('压感笔诊断工具已启动', 'success');
+            };
+            
+            // 启动应用
+            init();
+        });
+    </script>
+</body>
+</html>
